@@ -93,7 +93,6 @@ code, pre { font-family: var(--mono); }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 @media (max-width: 640px) { .wrap { padding: 0 16px; } }
 
-
 /* nav */
 nav { position: sticky; top: 0; z-index: 20; backdrop-filter: saturate(1.6) blur(14px); background: color-mix(in oklch, var(--bg) 72%, transparent); border-bottom: 1px solid transparent; transition: border-color .3s; }
 nav.scrolled { border-color: var(--line); }
@@ -137,117 +136,12 @@ h1 em { font-style: normal; background: linear-gradient(100deg, oklch(0.6 0.2 29
 .term .p { color: var(--accent-text); user-select: none; }
 .term .c { color: var(--fg4); }
 
-/* app mock */
-.stage { position: relative; margin: 48px auto 0; max-width: 1040px; perspective: 1800px; }
-.app { border-radius: 16px; background: var(--bg); box-shadow: var(--e3), 0 40px 120px -40px var(--glow); overflow: hidden; display: grid; grid-template-columns: 56px 280px 1fr; height: 520px; transform: rotateX(8deg) scale(.98); transform-origin: 50% 0; transition: transform 1.2s var(--ease); font-size: 12.5px; text-align: left; }
-.app.in { transform: none; }
-@media (max-width: 860px) { .app { grid-template-columns: 48px 1fr; height: auto; } .app .list { display: none; } .detail { padding: 16px; gap: 12px; } }
-@media (max-width: 480px) { .app { grid-template-columns: 1fr; } .app .rail { display: none; } .stage { margin-top: 40px; } }
-/* the three vitals of a PR or ticket: quiet cards that name themselves, a line of what is going on, a hairline of
-   progress, a faint tint of their colour drifting across (the app's own, src/design/recipes.css) */
-.vitals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.vt { --l: oklch(0.62 0.2 276); border-radius: 10px; padding: 8px 10px; min-width: 0;
-  background: linear-gradient(105deg, color-mix(in oklch, var(--l) 11%, transparent), transparent 42%, color-mix(in oklch, var(--l) 6%, transparent) 72%, transparent) var(--s1);
-  background-size: 260% 100%; box-shadow: 0 0 0 1px var(--line); animation: vt-drift 14s ease-in-out infinite alternate; }
-.vt.i { --l: oklch(0.7 0.17 70); } .vt.u { --l: oklch(0.62 0.17 230); }
-.vt.busy { animation-duration: 3s; } .vt.idle { opacity: .6; filter: saturate(.4); }
-.vt .n { display: flex; align-items: center; gap: 5px; font-size: 9.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--fg3); white-space: nowrap; overflow: hidden; }
-.vt .n::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--l); flex: none; }
-.vt.busy .n::before { animation: blink 1.2s ease-in-out infinite; }
-.vt .s { margin-top: 3px; font-size: 12px; font-weight: 500; color: var(--fg1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vt .m { display: flex; gap: 2px; margin-top: 7px; } .vt .m i { height: 3px; flex: 1; border-radius: 2px; background: color-mix(in oklch, var(--fg1) 8%, transparent); transition: background .5s; } .vt .m i.on { background: var(--l); }
-.vt .f { margin-top: 6px; font-size: 10.5px; color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .vt .f b { font-weight: 500; color: var(--fg4, var(--fg3)); font-variant-numeric: tabular-nums; }
-.vt.on { box-shadow: 0 0 0 1.5px var(--l), 0 0 28px -10px var(--l); }
-@keyframes vt-drift { from { background-position: 0% 0; } to { background-position: 100% 0; } }
-.chat { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; color: var(--fg2); }
-.chat .lane { padding-left: 10px; box-shadow: inset 2px 0 0 var(--l); } .chat .lane b { display: block; font-size: 10px; font-weight: 600; color: var(--l); }
-.chat .lane.i { --l: oklch(0.66 0.17 70); } .chat .lane.u { --l: oklch(0.6 0.17 230); }
-.ask { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
-.ask .q { font-weight: 600; font-size: 12.5px; color: var(--fg1); }
-.ask .opts { display: flex; flex-wrap: wrap; gap: 6px; } .ask .opts span { padding: 3px 9px; border-radius: 8px; font-size: 11.5px; background: color-mix(in oklch, var(--fg1) 6%, transparent); color: var(--fg2); }
-.ask .opts span.on { background: var(--accent); color: var(--on-accent); font-weight: 500; }
-.ask .sugg { display: flex; flex-wrap: wrap; gap: 6px; } .ask .sugg span { padding: 3px 9px; border-radius: 999px; font-size: 11.5px; color: var(--fg1); background: color-mix(in oklch, var(--l) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--l) 35%, transparent); }
-.ask .sugg span.i { --l: oklch(0.7 0.17 70); } .ask .sugg span.u { --l: oklch(0.62 0.17 230); }
-.ask .send { align-self: flex-end; } 
-@media (prefers-reduced-motion: reduce) { .vt, .vt .n::before { animation: none; } }
 /* planning: a small roadmap where one ticket is dragged earlier, the scenario bar answers, readiness tiles below */
-.strat { margin-top: 40px; border-radius: 20px; background: var(--s1); box-shadow: var(--e3); padding: 18px 20px; overflow: hidden; }
-.strat .bar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 12.5px; padding: 8px 12px; border-radius: 10px; background: color-mix(in oklch, var(--accent) 9%, transparent); color: var(--fg2); }
-.strat .bar b { color: var(--accent-text); } .strat .bar .good { color: var(--ok); font-weight: 600; }
-.strat .bar .apply { margin-left: auto; padding: 3px 10px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.strat .bar { opacity: 0; animation: strat-bar 7s ease-in-out infinite; }
-.strat .plays { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; font-size: 11.5px; }
-.strat .plays span { padding: 3px 10px; border-radius: 999px; background: color-mix(in oklch, var(--fg1) 6%, transparent); color: var(--fg2); }
-.strat .plays span.on { background: color-mix(in oklch, var(--accent) 14%, transparent); color: var(--accent-text); }
-.lane2 { position: relative; height: 34px; margin-top: 10px; border-radius: 999px; background: color-mix(in oklch, oklch(0.72 0.12 var(--h)) 18%, transparent); }
-.lane2 b { position: absolute; top: 7px; height: 20px; border-radius: 999px; background: oklch(0.72 0.12 var(--h) / .7); }
-.lane2 b.crit { box-shadow: 0 3px 0 -1px var(--accent); }
-.lane2 b.mv { animation: strat-move 7s ease-in-out infinite; }
-.lane2 i { position: absolute; top: 7px; height: 20px; border-radius: 999px; border: 1px dashed var(--fg3); opacity: 0; animation: strat-was 7s ease-in-out infinite; }
-.lane2 em { position: absolute; left: 12px; top: -17px; font-style: normal; font-size: 11px; font-weight: 600; color: var(--fg2); }
-.strat .later { margin-top: 14px; border: 1px dashed var(--line-2); border-radius: 12px; padding: 7px 12px; font-size: 11px; color: var(--fg3); }
-@keyframes strat-move { 0%, 25% { left: 66%; } 45%, 100% { left: 24%; } }
-@keyframes strat-was { 0%, 30% { opacity: 0; } 45%, 95% { opacity: .7; } 100% { opacity: 0; } }
-@keyframes strat-bar { 0%, 40% { opacity: 0; transform: translateY(-4px); } 50%, 95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-.ready { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
-@media (max-width: 640px) { .ready { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (prefers-reduced-motion: reduce) { .lane2 b.mv, .lane2 i, .strat .bar { animation: none; opacity: 1; } .lane2 b.mv { left: 24%; } }
+
+
 /* the vitals section: three big cards cycling through what they would say */
-.vbig .vt .f { font-size: 12.5px; margin-top: 10px; transition: opacity .35s; }
-.mind { position: relative; height: 340px; margin-top: 12px; border-radius: 18px; box-shadow: var(--e3), 0 0 0 1.5px oklch(0.62 0.17 230 / .5);
-  background: radial-gradient(color-mix(in oklch, var(--fg1) 9%, transparent) 1px, transparent 1.3px) 0 0 / 18px 18px, var(--s1); overflow: hidden; }
-.mind-lines { position: absolute; inset: 0; width: 100%; height: 100%; } .mind-lines path { stroke: oklch(0.62 0.17 230 / .55); stroke-width: 1.6; fill: none; vector-effect: non-scaling-stroke; }
-.mn { position: absolute; width: 23%; padding: 10px 12px; border-radius: 12px; background: var(--s1); box-shadow: 0 0 0 1px var(--line), var(--e2, 0 6px 18px -8px rgb(0 0 0 / .3)); font-size: 11px; color: var(--fg2); transform: translate(-50%, -50%); }
-.mn b { display: block; font: 600 11.5px/1.3 var(--mono, ui-monospace, monospace); color: var(--fg1); } .mn em { display: block; font-style: normal; font-size: 10px; color: oklch(0.62 0.17 230); margin: 2px 0 6px; }
-.mn span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 3px 0; border-top: 1px solid var(--line); font-family: var(--mono, ui-monospace, monospace); font-size: 10.5px; }
-.mn.c { width: 26%; background: color-mix(in oklch, oklch(0.62 0.17 230) 16%, var(--s1)); box-shadow: 0 0 0 1px oklch(0.62 0.17 230 / .45); left: 50%; top: 50%; }
-.mn.c i { display: block; font-style: normal; font-size: 9.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: oklch(0.62 0.17 230); } .mn.c b { font-family: inherit; font-size: 13px; margin-top: 4px; }
-.mn.l1 { left: 20%; top: 23%; } .mn.l2 { left: 20%; top: 75%; } .mn.r1 { left: 80%; top: 20%; } .mn.r2 { left: 80%; top: 53%; } .mn.r3 { left: 80%; top: 83%; }
-@media (max-width: 760px) { .mind { height: auto; padding: 14px; display: grid; gap: 8px; } .mind-lines { display: none; } .mn { position: static; width: auto; transform: none; } }
-.vbig { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 40px; }
-.vbig .vt { padding: 16px 18px; border-radius: 16px; box-shadow: var(--e3); }
-.vbig .vt .n { font-size: 11px; } .vbig .vt .s { font-size: 16px; margin-top: 8px; white-space: normal; min-height: 2.6em; }
-.vbig .vt .w { margin-top: 6px; font-size: 13px; color: var(--fg3); min-height: 3.2em; } .vbig .vt .m { margin-top: 14px; } .vbig .vt .m i { height: 4px; }
-.vbig .s, .vbig .w { transition: opacity .35s; }
-@media (max-width: 760px) { .vbig { grid-template-columns: 1fr; } .vbig .vt .s, .vbig .vt .w { min-height: 0; } }
-.rail { border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 0; background: color-mix(in oklch, var(--s2) 70%, transparent); }
-.rail i { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: var(--fg3); }
-.rail i.on { background: var(--s1); color: var(--accent-text); box-shadow: var(--e1); }
-.rail i svg { width: 16px; height: 16px; }
-.rail .gauge { margin-top: auto; width: 28px; height: 28px; border-radius: 50%; background: conic-gradient(var(--run) 0 62%, var(--line-2) 0); display: grid; place-items: center; }
-.rail .gauge::after { content: ""; width: 20px; height: 20px; border-radius: 50%; background: var(--bg); }
-.list { border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
-.list h4 { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg4); font-weight: 600; padding: 6px 8px; }
-.row { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border-radius: 10px; }
-.row.on { background: var(--s1); box-shadow: var(--e1); }
-.row .dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; flex: none; }
-.row .t { font-weight: 500; color: var(--fg1); line-height: 1.35; }
-.row .m { font-size: 11.5px; color: var(--fg3); margin-top: 2px; }
-.detail { padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; overflow: hidden; }
-.detail .crumb { font-size: 11.5px; color: var(--fg3); font-family: var(--mono); }
-.detail h3 { font-size: 18px; letter-spacing: -0.014em; font-weight: 600; }
-.tabs { display: inline-flex; background: color-mix(in oklch, var(--fg1) 6%, transparent); padding: 3px; border-radius: 11px; gap: 2px; align-self: flex-start; }
-.tabs span { padding: 4px 12px; border-radius: 8px; color: var(--fg3); font-weight: 500; }
-.tabs span.on { background: var(--s1); color: var(--fg1); box-shadow: var(--e1); }
-.card { background: var(--s1); border-radius: 12px; box-shadow: var(--e1); padding: 14px 16px; }
-.next { display: flex; gap: 12px; align-items: center; }
-.next .ico { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); flex: none; }
-.next .ico svg { width: 15px; height: 15px; }
-.next .grow { flex: 1; }
-.next .t { font-weight: 600; }
-.next .m { color: var(--fg3); font-size: 11.5px; }
-.chip { padding: 5px 11px; border-radius: 8px; font-weight: 500; font-size: 12px; white-space: nowrap; }
-.chip.go { background: var(--accent); color: var(--on-accent); }
-.chip.q { box-shadow: var(--e1); background: var(--s1); }
-.feed { display: flex; flex-direction: column; gap: 9px; }
-.feed div { display: flex; gap: 10px; align-items: center; color: var(--fg2); }
-.feed div b { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; flex: none; background: color-mix(in oklch, var(--fg1) 6%, transparent); color: var(--fg3); font-weight: 600; font-size: 10.5px; }
-.feed div.live b { background: color-mix(in oklch, var(--run) 18%, transparent); color: var(--run); }
-.feed div.live span::after { content: ""; display: inline-block; width: 6px; height: 12px; background: var(--run); margin-left: 4px; vertical-align: -2px; animation: blink 1s steps(2) infinite; }
+
 @keyframes blink { 50% { opacity: 0; } }
-.feed time { margin-left: auto; font: 10.5px var(--mono); color: var(--fg4); }
-.pill { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 500; padding: 1px 8px; border-radius: 999px; }
-.pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
 /* sections */
 section.wrap { padding-top: 72px; }
@@ -255,287 +149,21 @@ section.wrap { padding-top: 72px; }
 h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.1; font-weight: 700; margin-top: 10px; max-width: 22ch; }
 .sub { color: var(--fg2); max-width: 60ch; margin-top: 14px; font-size: 16px; }
 
-.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 44px; }
-#features .group, #why .group { margin-top: 40px; font-size: 13px; font-weight: 600; color: var(--fg3); letter-spacing: .02em; }
-
 /* modes: one switch, the section takes the mode's colour and plays its scene */
-.modes { margin-top: 40px; border-radius: 28px; padding: 22px; position: relative; overflow: hidden; transition: --h 600ms ease;
-  --accent: oklch(0.6 0.19 var(--h)); --accent-text: oklch(0.52 0.17 var(--h)); --accent-soft: oklch(0.6 0.19 var(--h) / 0.12); --on-accent: oklch(0.99 0 0); --glow: oklch(0.6 0.19 var(--h) / 0.35);
-  background: radial-gradient(90% 70% at 15% 0%, oklch(0.62 0.2 var(--h) / .22), transparent 60%), radial-gradient(70% 60% at 100% 100%, oklch(0.62 0.2 var(--h) / .12), transparent 70%), var(--s1); box-shadow: var(--e3); }
+
 @property --h { syntax: '<number>'; inherits: true; initial-value: 276; }
-.mswitch { position: relative; display: grid; width: min(100%, 480px); grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 5px; border-radius: 16px; background: var(--bg); box-shadow: var(--e1); }
-.mswitch .mpill { position: absolute; inset: 5px auto 5px 5px; width: calc((100% - 10px) / 3); border-radius: 12px; background: var(--accent); box-shadow: 0 8px 24px -8px var(--glow); transition: transform 500ms cubic-bezier(.3,1.4,.5,1), background 600ms; }
-.mswitch button { position: relative; z-index: 1; justify-content: center; white-space: nowrap; font: inherit; font-weight: 600; font-size: 15px; padding: 10px 12px; border: 0; background: none; color: var(--fg2); cursor: pointer; display: flex; align-items: center; gap: 8px; transition: color 300ms; }
-.mswitch button[aria-selected="true"] { color: var(--on-accent); }
-.mswitch button small { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 2px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
-.mswitch button[aria-selected="true"] small { background: oklch(1 0 0 / .22); color: inherit; }
-.mstage { display: grid; grid-template-columns: 200px 1fr; gap: 18px; margin-top: 20px; height: 330px; }
-.mstage > * { min-height: 0; }
-.mrail { border-radius: 18px; background: var(--bg); box-shadow: var(--e1); padding: 12px; display: flex; flex-direction: column; gap: 4px; }
-.mrail .who { display: flex; align-items: center; gap: 10px; padding: 4px 4px 10px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
-.mrail .who i { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, var(--accent), oklch(0.5 0.2 calc(var(--h) + 40))); box-shadow: 0 6px 16px -6px var(--glow); }
-.mrail .who b { font-size: 14px; } .mrail .who em { display: block; font-style: normal; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg3); }
-.mrail span { font-size: 13.5px; padding: 7px 10px; border-radius: 10px; color: var(--fg2); animation: rise .5s both; }
-.mrail span:first-of-type { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
-.mscene { border-radius: 18px; background: var(--bg); box-shadow: var(--e1); padding: 18px; position: relative; overflow: hidden; animation: rise .45s both; }
+
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
-@media (max-width: 760px) { .mstage { grid-template-columns: 1fr; } .mrail { display: none; } .mswitch button { padding: 9px 12px; font-size: 14px; } }
+
 /* developer: the one box, its lane read as you type */
-.box { border-radius: 14px; box-shadow: inset 0 0 0 1.5px oklch(0.62 0.2 var(--lh, 276) / .55); padding: 12px 14px; transition: box-shadow 400ms; margin-top: 14px; }
-.lanes { display: inline-grid; grid-template-columns: repeat(3, auto); position: relative; padding: 3px; border-radius: 10px; background: var(--s2, oklch(0.5 0 0 / .06)); font-size: 12px; font-weight: 600; }
-.lanes b { position: relative; z-index: 1; padding: 4px 10px; color: var(--fg3); transition: color 300ms; }
-.lanes b.on { color: white; }
-.lanes .lp { position: absolute; top: 3px; bottom: 3px; border-radius: 8px; background: oklch(0.62 0.2 var(--lh, 276)); transition: left 400ms cubic-bezier(.3,1.4,.5,1), width 400ms, background 400ms; }
-.typed { font-size: 15px; color: var(--fg1); min-height: 1.5em; margin-top: 10px; }
-.typed::after { content: ''; display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; vertical-align: -3px; background: var(--fg2); animation: blink 1s steps(1) infinite; }
+
 @keyframes blink { 50% { opacity: 0; } }
-.sounds { font-size: 12.5px; color: var(--fg3); margin-top: 8px; }
-.turns { display: flex; flex-direction: column; gap: 8px; }
-.turn { border-left: 2px solid oklch(0.62 0.2 var(--th)); padding: 2px 10px; font-size: 13.5px; color: var(--fg2); }
-.turn i { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 5px; background: oklch(0.62 0.2 var(--th) / .15); color: oklch(0.5 0.17 var(--th)); margin-right: 6px; }
-/* product: the plan draws itself, beside the domain's notes */
-.pmap { position: relative; height: 230px; }
-.pmap .n { position: absolute; border-radius: 10px; padding: 7px 10px; font-size: 12px; font-weight: 600; box-shadow: var(--e1); background: var(--s1); color: var(--fg1); animation: pop .5s cubic-bezier(.3,1.5,.5,1) both; white-space: nowrap; }
-.pmap .n.g { background: var(--accent); color: var(--on-accent); }
-.pmap .n.e { background: oklch(0.62 0.2 300 / .16); }
-.pmap svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.pmap path { fill: none; stroke: var(--line-strong, oklch(0.6 0 0 / .4)); stroke-width: 1.4; stroke-dasharray: 220; stroke-dashoffset: 220; animation: draw .6s ease forwards; }
-.pmap path.dep { stroke: var(--accent); stroke-dasharray: 5 5; stroke-dashoffset: 0; animation: flow 1s linear infinite, fade .4s both; }
-@keyframes pop { from { opacity: 0; transform: scale(.6); } } @keyframes draw { to { stroke-dashoffset: 0; } } @keyframes flow { to { stroke-dashoffset: -10; } } @keyframes fade { from { opacity: 0; } }
-.notes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.notes span { font-size: 12px; padding: 7px 10px; border-radius: 3px; box-shadow: 0 6px 14px -8px rgb(0 0 0 / .4); animation: pop .5s both; color: #2a1d05; }
-.notes .ev { background: #fdba74; } .notes .en { background: #fde047; } .notes .ru { background: #c4b5fd; color: #1e1240; } .notes .st { background: #7dd3fc; color: #062033; }
-/* design: soon */
-.bp { display: grid; gap: 10px; padding: 12px 18px; height: 100%; align-content: center; background-image: linear-gradient(var(--line, #8881) 1px, transparent 1px), linear-gradient(90deg, var(--line, #8881) 1px, transparent 1px); background-size: 22px 22px; border-radius: 14px; }
-.bp .row { display: grid; grid-template-columns: 64px repeat(3, 1fr); gap: 10px; align-items: center; }
-.bp .row b { font-size: 12px; opacity: .75; }
-.bp .scr { position: relative; height: 62px; border-radius: 8px; background: var(--s1); box-shadow: var(--e1); overflow: hidden; transition: opacity .3s; }
-.bp .scr i { position: absolute; border-radius: 3px; background: oklch(0.7 0.02 var(--h) / .35); transition: background .3s, box-shadow .3s; }
-.bp.lit .scr:not(.on) { opacity: .3; }
-.bp.lit .scr i.c { background: oklch(0.65 0.2 var(--h)); box-shadow: 0 0 0 2px oklch(0.65 0.2 var(--h) / .35); }
-.bp p { margin: 6px 0 0; font-size: 13px; opacity: .8; text-align: center; }
-.soon { display: grid; place-items: center; text-align: center; height: 100%; min-height: 260px; }
-.soon .blur { display: flex; gap: 10px; filter: blur(3px); opacity: .55; margin-bottom: 18px; }
-.soon .blur span { width: 92px; height: 120px; border-radius: 14px; background: linear-gradient(160deg, oklch(0.7 0.15 var(--h) / .35), var(--s1)); box-shadow: var(--e1); }
-.soon b { font-size: 22px; letter-spacing: -0.02em; } .soon p { color: var(--fg2); font-size: 14.5px; max-width: 40ch; margin-top: 6px; }
-@media (prefers-reduced-motion: reduce) { .modes, .mswitch .mpill { transition: none; } .mrail span, .mscene, .pmap .n, .notes span { animation: none; } .typed::after { animation: none; } }
-/* before you trust it: two panels, each a title, a line and a small live picture */
-.pillars { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 44px; }
-@media (max-width: 760px) { .pillars { grid-template-columns: 1fr; } }
-.pillar { position: relative; overflow: hidden; border-radius: 24px; padding: 30px 30px 0; min-height: 300px; display: flex; flex-direction: column; gap: 8px;
-  background: radial-gradient(110% 80% at 0% 0%, oklch(0.62 0.2 var(--h) / .2), transparent 60%), radial-gradient(80% 60% at 100% 100%, oklch(0.62 0.2 var(--h) / .1), transparent 70%), var(--s1);
-  box-shadow: var(--e3); }
-.pillar h3 { font-size: clamp(30px, 3.6vw, 40px); letter-spacing: -0.035em; font-weight: 700; line-height: 1.05;
-  background: linear-gradient(100deg, var(--fg1) 30%, oklch(0.72 0.16 var(--h))); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.pillar p { color: var(--fg2); font-size: 16px; max-width: 28ch; }
-.pillar .viz { margin-top: auto; height: 160px; position: relative; display: grid; place-items: center; }
-/* intent: a decision record turning from proposed to accepted */
-.rec { width: min(320px, 90%); border-radius: 16px; background: var(--bg); box-shadow: var(--e1), 0 20px 50px -20px oklch(0.6 0.2 var(--h) / .45); padding: 16px; display: flex; flex-direction: column; gap: 9px; transform: translateY(18px); }
-.rec-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.rec-head b { font-weight: 600; color: var(--fg1); }
-.adr { margin-left: auto; position: relative; display: inline-grid; font-style: normal; font-size: 11px; font-weight: 600; }
-.adr em { grid-area: 1 / 1; font-style: normal; padding: 2px 9px; border-radius: 999px; text-align: center; }
-.adr em:first-child { background: color-mix(in oklch, var(--wait) 18%, transparent); color: var(--wait); animation: adr-a 5s ease-in-out infinite; }
-.adr em:last-child { background: color-mix(in oklch, var(--ok) 18%, transparent); color: var(--ok); animation: adr-b 5s ease-in-out infinite; }
-@keyframes adr-a { 0%, 45% { opacity: 1; } 55%, 100% { opacity: 0; } }
-@keyframes adr-b { 0%, 45% { opacity: 0; transform: scale(.9); } 55%, 100% { opacity: 1; transform: none; } }
-.rec span { height: 9px; border-radius: 5px; background: color-mix(in oklch, var(--fg1) 9%, transparent); }
-.rec span.w { width: 72%; } .rec span.s { width: 48%; }
+
 /* understanding: the angles circling the change */
-.orbit { position: relative; width: 280px; height: 170px; display: grid; place-items: center; }
-.orbit .core { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; background: oklch(0.62 0.2 var(--h) / .16); color: oklch(0.7 0.16 var(--h)); box-shadow: 0 0 40px oklch(0.62 0.2 var(--h) / .35); }
-.orbit .core svg { width: 28px; height: 28px; }
+
 @property --t { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
-.orbit .ring { position: absolute; inset: 0; animation: orbit 28s linear infinite; }
-/* each angle on an ellipse around the compass, the whole ring turning slowly */
-.orbit .ring b { position: absolute; left: calc(50% + 96px * cos(var(--a) + var(--t))); top: calc(50% + 58px * sin(var(--a) + var(--t))); transform: translate(-50%, -50%);
-  font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--bg); box-shadow: var(--e1); color: var(--fg1); white-space: nowrap; }
-@keyframes orbit { to { --t: 360deg; } }
-@media (prefers-reduced-motion: reduce) { .adr em, .orbit .ring { animation: none; } .adr em:last-child { opacity: 0; } }
 
-@media (max-width: 860px) { .grid { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
-.feat { --h: 293; position: relative; padding: 22px; border-radius: 16px; background: var(--s1); box-shadow: var(--e1); overflow: hidden; transition: transform .4s var(--ease), box-shadow .4s; }
-.feat:hover { transform: translateY(-3px); box-shadow: var(--e3); }
-.feat::before { content: ""; position: absolute; inset: -40% -40% auto auto; width: 180px; height: 180px; border-radius: 50%; background: oklch(0.7 0.17 var(--h) / .16); filter: blur(30px); opacity: 0; transition: opacity .4s; }
-.feat:hover::before { opacity: 1; }
-.feat .ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: oklch(0.6 0.2 var(--h) / .12); color: oklch(0.55 0.18 var(--h)); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .feat .ico { color: oklch(0.8 0.13 var(--h)); } }
-:root[data-theme="dark"] .feat .ico { color: oklch(0.8 0.13 var(--h)); }
-.feat .ico svg { width: 18px; height: 18px; }
-.feat h3 { font-size: 16px; font-weight: 600; margin-top: 16px; letter-spacing: -0.01em; }
-.feat p { color: var(--fg2); font-size: 14px; margin-top: 6px; }
-
-.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 44px; counter-reset: s; }
-@media (max-width: 760px) { .steps { grid-template-columns: 1fr; } }
-.step { padding: 22px; border-radius: 16px; border: 1px dashed var(--line-2); }
-.step::before { counter-increment: s; content: counter(s); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); font-weight: 600; font-size: 12.5px; text-align: left; }
-.step h3 { font-size: 15px; font-weight: 600; margin-top: 14px; }
-/* things to keep in mind, not steps: a slight warning tint (amber, in both themes), a mark instead of a number */
-#careful { --warn: oklch(0.62 0.15 70); --warn-text: oklch(0.50 0.13 65); --warn-soft: oklch(0.75 0.15 75 / 0.09); --warn-line: oklch(0.70 0.15 70 / 0.35); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #careful { --warn: oklch(0.80 0.15 80); --warn-text: oklch(0.85 0.12 82); --warn-soft: oklch(0.80 0.15 80 / 0.07); --warn-line: oklch(0.80 0.15 80 / 0.28); } }
-:root[data-theme="dark"] #careful { --warn: oklch(0.80 0.15 80); --warn-text: oklch(0.85 0.12 82); --warn-soft: oklch(0.80 0.15 80 / 0.07); --warn-line: oklch(0.80 0.15 80 / 0.28); }
-#careful .kicker { color: var(--warn-text); }
-.steps.notes .step { background: var(--warn-soft); border: 1px solid var(--warn-line); }
-.steps.notes .step::before { content: '!'; counter-increment: none; background: color-mix(in oklch, var(--warn) 22%, transparent); color: var(--warn-text); font-weight: 700; }
-.step p { color: var(--fg2); font-size: 14px; margin-top: 4px; }
-.steps.plain { margin-top: 14px; } .steps.plain .step { border-style: solid; } .steps.plain .step::before { display: none; } .steps.plain .step h3 { margin-top: 0; }
-
-.agents { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 44px; }
-#agents .agents { grid-template-columns: repeat(4, 1fr); }
-@media (max-width: 1000px) { #agents .agents { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 760px) { .agents { grid-template-columns: 1fr; } }
-.agent { display: flex; gap: 14px; align-items: flex-start; padding: 20px; border-radius: 16px; background: var(--s1); box-shadow: var(--e1); }
-.mono { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; font-weight: 700; flex: none; }
-.agent h3 { font-size: 15px; font-weight: 600; }
-.agent p { color: var(--fg2); font-size: 13.5px; margin-top: 2px; }
-.agent.skill { transition: transform .4s var(--ease), box-shadow .4s; }
-.agent.skill:hover { transform: translateY(-3px); box-shadow: var(--e3); }
-.agent.skill h3 { font-family: var(--mono); font-size: 14px; }
-
-.rails { margin-top: 44px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); border-radius: 16px; background: var(--s1); box-shadow: var(--e1); overflow: hidden; }
-.rails div { padding: 22px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.rails b { display: block; font-size: 22px; letter-spacing: -0.02em; font-weight: 700; }
-.rails span { color: var(--fg3); font-size: 13.5px; }
-
-.stack { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 44px; }
-@media (max-width: 760px) { .stack { grid-template-columns: 1fr; } }
-.stack-group { padding: 22px; border-radius: 16px; background: var(--s1); box-shadow: var(--e1); }
-.stack-group h3 { font-size: 15px; font-weight: 600; }
-.stack-group p { color: var(--fg3); font-size: 13.5px; margin-top: 2px; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
-.chips a { font-size: 12.5px; font-weight: 500; padding: 4px 10px; border-radius: 8px; background: color-mix(in oklch, var(--fg1) 6%, transparent); color: var(--fg2); transition: background .2s, color .2s; }
-.chips a:hover { background: var(--accent-soft); color: var(--accent-text); }
-/* the Agents board: machines wired to their runs, runs to the command they run; it plays by itself, and you can answer
-   a waiting run or put the main machine to sleep. Fixed height, every move a transform, so nothing on the page shifts */
-.ag { position: relative; margin-top: 36px; height: 420px; border-radius: 20px; background: var(--s2); box-shadow: var(--e3), 0 40px 120px -50px var(--glow); overflow: hidden; font-size: 13px; user-select: none; }
-.ag svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.ag path { fill: none; stroke: var(--line-2); stroke-width: 1.5; transition: stroke .4s, opacity .4s; }
-.ag path.s-run { stroke: oklch(from var(--run) l c h / .7); stroke-dasharray: 4 6; animation: ag-flow 1s linear infinite; }
-.ag path.s-ask { stroke: oklch(from var(--wait) l c h / .8); }
-.ag path.s-done { stroke: oklch(from var(--ok) l c h / .7); }
-.ag path.dim { opacity: .15; }
-@keyframes ag-flow { to { stroke-dashoffset: -20; } }
-.ag-m, .ag-r, .ag-c { position: absolute; left: 0; top: 0; transition: transform .7s var(--ease), opacity .5s, box-shadow .3s; }
-.ag-m { width: 23%; height: 104px; border-radius: 14px; background: var(--s1); box-shadow: var(--e1); padding: 12px; cursor: default; }
-.ag-m b { display: flex; align-items: center; gap: 7px; font-weight: 600; }
-.ag-m b::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); transition: background .4s; }
-.ag-m em { display: block; font-style: normal; font-size: 11px; color: var(--fg3); margin-top: 2px; }
-.ag-m .wt { display: flex; gap: 5px; margin-top: 12px; }
-.ag-m .wt i { flex: 1; height: 6px; border-radius: 3px; background: var(--line-2); transition: background .4s; }
-.ag-m .wt i.on { background: var(--run); }
-.ag-m.main em { color: var(--accent-text); }
-.ag-m.off { opacity: .45; } .ag-m.off b::before { background: var(--fg4); }
-.ag-r { width: 36%; height: 44px; border-radius: 11px; background: var(--s1); box-shadow: var(--e1); display: flex; align-items: center; gap: 9px; padding: 0 12px; white-space: nowrap; }
-.ag-r i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--run); transition: background .3s; }
-.ag-r span { overflow: hidden; text-overflow: ellipsis; flex: 1; }
-.ag-r small { font: 11px var(--mono); color: var(--fg3); min-width: 4ch; text-align: right; }
-.ag-r button { display: none; font: 600 11.5px var(--sans); color: var(--on-accent); background: var(--accent); border: 0; border-radius: 7px; padding: 4px 9px; cursor: pointer; }
-.ag-r.s-ask i { background: var(--wait); } .ag-r.s-ask button { display: inline-block; } .ag-r.s-ask small { display: none; }
-.ag-r.s-done i { background: var(--ok); }
-.ag-c { width: 22%; height: 30px; border-radius: 8px; background: var(--s1); box-shadow: var(--e1); font: 12px/30px var(--mono); color: var(--fg2); padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ag-foot { position: absolute; left: 0; right: 0; bottom: 0; height: 52px; display: flex; align-items: center; gap: 16px; padding: 0 20px; border-top: 1px solid var(--line); color: var(--fg3); }
-.ag-foot span { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
-.ag-foot span i { width: 7px; height: 7px; border-radius: 50%; }
-.ag-foot button { margin-left: auto; font: 500 12.5px var(--sans); color: var(--fg1); background: var(--s1); box-shadow: var(--e1); border: 0; border-radius: 9px; padding: 7px 12px; cursor: pointer; min-width: 150px; }
-.ag-foot button:hover { background: var(--bg); }
-.ag-hot .ag-r:not(.hot), .ag-hot .ag-c:not(.hot) { opacity: .35; }
-@media (max-width: 720px) { .ag { height: 470px; } .ag-m { width: 34%; } .ag-r { width: 58%; } .ag-c { display: none; } .ag-foot { flex-wrap: wrap; height: 84px; gap: 6px 12px; } .ag-foot button { margin-left: 0; } }
-/* the demo: the app as it is now, every view on one shared state. Plans ships runs to Agents, a run that asks lands in
-   the Inbox, an answer resumes it, a finished run opens in Work, approving it lights its screens in Design. It plays
-   the story by itself until you touch it. Fixed size; views cross-fade in place, so the page never shifts */
-.demo { margin: 44px auto 0; max-width: 1080px; text-align: left; }
-.d-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.demo .mswitch { width: min(100%, 380px); }
-.demo .mswitch button { font-size: 13.5px; padding: 8px 10px; }
-.story { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); box-shadow: var(--e1); }
-.story button { position: relative; overflow: hidden; border: 0; background: none; font: 500 12.5px var(--sans); color: var(--fg3); padding: 6px 11px; border-radius: 8px; cursor: pointer; }
-.story button.on { color: var(--fg1); background: var(--accent-soft); }
-.story button::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--accent); }
-.story.auto button.on::after { animation: st-fill var(--dur, 6s) linear forwards; }
-@keyframes st-fill { to { width: 100%; } }
-.d-app { position: relative; margin-top: 14px; height: 600px; display: grid; grid-template-columns: 74px 1fr; border-radius: 18px; background: var(--bg); box-shadow: var(--e1); overflow: hidden; }
-.d-rail { display: flex; flex-direction: column; gap: 4px; padding: 10px 7px; background: var(--s2); }
-.d-rail button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0 7px; border: 0; background: none; color: var(--fg3); font: 500 11px var(--sans); border-radius: 11px; cursor: pointer; transition: color .2s, background .2s; }
-.d-rail button svg { width: 18px; height: 18px; }
-.d-rail button:hover { color: var(--fg1); }
-.d-rail button.on { color: var(--fg1); background: var(--accent-soft); }
-.d-rail button.hide { display: none; }
-.badge { position: absolute; top: 3px; right: 10px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: 700 10px/17px var(--sans); transform: scale(0); transition: transform .35s cubic-bezier(.3,1.6,.5,1); }
-.badge.on { transform: scale(1); } .badge.pop { animation: pop .5s cubic-bezier(.3,1.6,.5,1); }
-.d-main { position: relative; min-width: 0; }
-.d-views { position: absolute; inset: 0 0 80px 0; min-width: 0; }
-.d-v { position: absolute; inset: 0; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; opacity: 0; visibility: hidden; transform: translateY(8px) scale(.995); transition: opacity .35s, transform .5s var(--ease), visibility 0s .35s; }
-.d-v.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-.d-h { display: flex; align-items: center; gap: 12px; min-height: 32px; }
-.d-h b { font-size: 16.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.d-h small { color: var(--fg3); font-size: 13px; white-space: nowrap; }
-.d-h > :last-child:not(b):not(small) { margin-left: auto; }
-.d-btn { font: 600 12.5px var(--sans); color: var(--on-accent); background: var(--accent); border: 0; border-radius: 9px; padding: 7px 13px; cursor: pointer; box-shadow: 0 6px 18px -8px var(--glow); transition: opacity .3s, transform .2s; white-space: nowrap; }
-.d-btn:disabled { opacity: .35; cursor: default; }
-.d-btn.press { transform: scale(.94); }
-.d-v .pmap { height: 300px; margin-top: 28px; }
-.pmap .n.t.nice { opacity: .5; } .pmap .n.t.nice::after { content: " · nice to have"; font-weight: 500; color: var(--fg3); }
-.pmap .n.t.must { box-shadow: var(--e1), 0 0 0 1px oklch(0.62 0.2 var(--h) / .5); }
-.pmap .n.t.sent { background: oklch(from var(--run) l c h / .18); }
-.d-tbd { display: flex; align-items: center; gap: 10px; font-size: 13px; color: oklch(from var(--wait) calc(l + .05) c h); margin-top: auto; }
-.d-tbd span { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 11px; background: oklch(from var(--wait) l c h / .18); }
-.d-tbd em { font-style: normal; color: var(--fg2); padding: 3px 9px; border-radius: 7px; background: var(--s2); }
-.d-v .ag { margin-top: 0; flex: 1; height: auto; box-shadow: none; background: var(--s2); }
-.d-asks { display: flex; flex-direction: column; gap: 10px; }
-.d-ask { border-radius: 14px; background: var(--s2); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; animation: rise .45s both; transition: opacity .35s, transform .45s var(--ease); }
-.d-ask.gone { opacity: 0; transform: translateX(30px); }
-.d-ask .who { font-size: 12px; color: var(--fg3); display: flex; align-items: center; gap: 7px; } .d-ask .who i { width: 7px; height: 7px; border-radius: 50%; background: var(--wait); }
-.d-ask .q { font-weight: 600; font-size: 14.5px; }
-.d-ask .opts { display: flex; gap: 6px; align-items: center; }
-.d-ask .opts span { padding: 5px 11px; border-radius: 8px; font-size: 12.5px; background: var(--bg); color: var(--fg2); cursor: pointer; transition: background .2s, color .2s; }
-.d-ask .opts span.on { background: var(--accent); color: var(--on-accent); }
-.d-ask .opts .d-btn { margin-left: auto; }
-.d-empty { color: var(--fg3); font-size: 14px; padding: 40px 0; text-align: center; }
-.d-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.d-card { border-radius: 14px; padding: 14px; background: radial-gradient(120% 90% at 0 0, oklch(0.62 0.17 var(--ch) / .16), transparent 60%), var(--s2); display: flex; flex-direction: column; gap: 3px; height: 220px; overflow: hidden; }
-.d-card em { font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: oklch(0.72 0.14 var(--ch)); }
-.d-card b { font-size: 15px; font-weight: 600; transition: opacity .25s; } .d-card small { color: var(--fg2); font-size: 12.5px; }
-.d-bars { margin-top: auto; margin-bottom: 6px; display: flex; flex-direction: column; gap: 5px; } .d-bars i { height: 6px; border-radius: 3px; background: oklch(0.62 0.17 var(--ch) / .35); } .d-bars i:first-child { background: oklch(0.65 0.2 25 / .7); }
-.adr { margin-top: auto; display: flex; gap: 6px; } .adr i { font-style: normal; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; color: var(--fg3); background: var(--bg); transition: background .4s, color .4s; }
-.adr i.on { color: oklch(0.25 0.05 var(--ch)); background: oklch(0.78 0.15 var(--ch)); } .adr i.ok.on { color: oklch(0.25 0.06 155); background: var(--ok); }
-.d-orb { margin-top: auto; height: 90px; position: relative; } .d-orb i { position: absolute; top: 40px; margin-left: -5px; left: 50%; width: 10px; height: 10px; border-radius: 50%; background: oklch(0.7 0.15 var(--ch)); animation: orb 4s linear infinite; }
-.d-orb i:nth-child(2) { animation-delay: -1s; } .d-orb i:nth-child(3) { animation-delay: -2s; } .d-orb i:nth-child(4) { animation-delay: -3s; }
-@keyframes orb { from { transform: rotate(0) translateX(46px) rotate(0) scaleY(.5); } to { transform: rotate(360deg) translateX(46px) rotate(-360deg) scaleY(.5); } }
-.d-v .box { margin-top: auto; }
-.d-v .bp { flex: 1; border-radius: 14px; }
-.d-v .bp .scr { transition: opacity .6s; }
-.d-v .bp.lit .scr i.c { animation: litp 1.8s ease-in-out infinite; }
-@keyframes litp { 50% { box-shadow: 0 0 0 5px oklch(0.65 0.2 var(--h) / .15); } }
-.d-toast { position: absolute; left: 50%; top: 14px; transform: translate(-50%, -20px); opacity: 0; padding: 9px 16px; border-radius: 11px; background: var(--s1); box-shadow: var(--e3); font-size: 13px; white-space: nowrap; transition: opacity .3s, transform .45s var(--ease); pointer-events: none; }
-.d-toast.on { opacity: 1; transform: translate(-50%, 0); }
-.lnk { color: var(--accent-text); font-weight: 600; text-decoration: none; } .lnk:hover { text-decoration: underline; }
-@media (max-width: 760px) { .d-app { grid-template-columns: 1fr; grid-template-rows: 1fr 58px; height: 680px; } .d-rail { order: 2; flex-direction: row; justify-content: space-around; padding: 4px; } .d-rail button { flex: 1; } .d-cards { grid-template-columns: 1fr; } .d-card { min-height: 0; } .d-bars, .adr, .d-orb { display: none; } .story { display: none; } .d-h small { display: none; } }
-/* Skills in the demo: one skill's radar and scores, the edits Analyse drafts, and the Concierge cursor that walks to what it means */
-.sv { display: grid; grid-template-columns: 250px 1fr; gap: 14px; }
-.sv > div, .sv-edits { border-radius: 14px; background: var(--s2); }
-.sv-radar { height: 206px; display: grid; place-items: center; } .sv-radar svg { width: 100%; height: 100%; }
-.sv-radar .web { fill: none; stroke: var(--line-2); } .sv-radar .was { fill: none; stroke: var(--fg4); stroke-dasharray: 3 3; opacity: 0; transition: opacity .4s; } .sv-radar .was.on { opacity: 1; }
-.sv-radar .now { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.8; stroke-linejoin: round; }
-.sv-radar text { font: 500 10.5px var(--sans); fill: var(--fg3); text-anchor: middle; }
-.sv-axes { height: 206px; padding: 12px 16px; display: flex; flex-direction: column; justify-content: space-between; font-size: 13px; }
-.sv-axes div { display: grid; grid-template-columns: 52px 1fr 26px; align-items: center; gap: 12px; padding: 3px 0; }
-.sv-axes span { color: var(--fg2); } .sv-axes u { height: 5px; border-radius: 3px; background: var(--line-2); overflow: hidden; } .sv-axes u i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .9s var(--ease); }
-.sv-axes b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-.sv-edits { flex: 1; min-height: 0; padding: 12px 16px; display: flex; flex-direction: column; font-size: 13.5px; overflow: hidden; }
-.sv-edits > small { color: var(--fg3); font-size: 12.5px; }
-.sv-edits ul { list-style: none; padding: 0; margin: 6px 0 0; opacity: 0; transform: translateY(6px); transition: opacity .4s, transform .5s var(--ease); } .sv-edits.on ul { opacity: 1; transform: none; }
-.sv-edits li { display: flex; align-items: center; gap: 10px; padding: 7px 0; } .sv-edits li i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--ok); }
-.sv-edits li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sv-edits li small { margin-left: auto; color: var(--fg3); font-size: 12px; white-space: nowrap; }
-#sk-act { min-width: 104px; text-align: center; }
-.dcur { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity .25s; } .dcur.on { opacity: 1; }
-.dcur > * { position: absolute; left: 0; top: 0; }
-.dcur .lit { border-radius: 14px; background: color-mix(in oklch, var(--accent) 9%, transparent); opacity: 0; transition: opacity .2s; } .dcur .lit.on { opacity: 1; }
-.dcur svg { width: 26px; height: 26px; fill: var(--accent); stroke: var(--s1); stroke-width: 1.5; stroke-linejoin: round; transition: transform .75s var(--ease); }
-.dcur p { width: 230px; margin: 0; padding: 9px 12px; border-radius: 12px; background: var(--s1); box-shadow: var(--e3); font-size: 13px; line-height: 1.45; color: var(--fg1); opacity: 0; transition: opacity .15s; } .dcur p.on { opacity: 1; }
-@media (max-width: 760px) { .sv { grid-template-columns: 128px 1fr; gap: 10px; } .sv-axes { padding: 12px; } .sv-axes div { gap: 8px; grid-template-columns: 42px 1fr 22px; } .sv-radar text { font-size: 14px; } .sv-edits li small { display: none; } }
-@media (prefers-reduced-motion: reduce) { .dcur svg, .sv-axes u i, .sv-edits ul { transition: none; } }
-/* what it does: six tiles, a drawing and a few words each; one opens its view in the demo above. Calm until hovered */
+/* what it does: six tiles, a drawing and a few words each; one opens its page in the demo above. Calm until hovered */
 .tiles { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; }
 .tile { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 18px; background: var(--s2); padding: 16px 16px 18px; display: flex; flex-direction: column; gap: 4px; transition: background .25s; }
 .tile:hover { background: color-mix(in oklch, var(--s2) 80%, var(--accent) 8%); }
@@ -572,49 +200,12 @@ h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.
 .tiles-note { margin-top: 14px; color: var(--fg3); font-size: 13.5px; text-align: center; }
 @media (max-width: 900px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
 @media (max-width: 520px) { .tiles { grid-template-columns: repeat(2, 1fr); } .tile.fleet { grid-column: span 2; } }
-/* the one chat box under every view, and the card that floats above it (an agent's question, the assistant, the Conductor's steps) */
-.dock { position: absolute; left: 0; right: 0; bottom: 0; height: 80px; display: flex; align-items: center; justify-content: center; padding: 0 16px 4px; --mh: 150; }
-.dbox { width: min(50rem, 100%); height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: 16px; background: var(--s1); box-shadow: var(--e1); }
-.dbox:focus-within { box-shadow: var(--e1), 0 0 0 2px var(--accent); }
-.dchip { flex: none; width: 96px; height: 28px; display: inline-flex; align-items: center; justify-content: flex-start; padding-left: 12px; gap: 7px; border-radius: 9px; background: oklch(0.62 0.17 var(--mh) / .16); color: color-mix(in oklch, oklch(0.6 0.17 var(--mh)) 55%, var(--fg1)); font: 600 12px var(--sans); transition: background .4s, color .4s; }
-.dchip b { display: block; width: 62px; white-space: nowrap; }
-.dchip i { width: 7px; height: 7px; border-radius: 50%; background: oklch(0.65 0.17 var(--mh)); }
-.dbox input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: 400 14.5px var(--sans); color: var(--fg1); }
-.dbox input::placeholder { color: var(--fg4); opacity: 1; }
-.dsent { flex: none; width: 118px; font-size: 11.5px; color: var(--ok); opacity: 0; transition: opacity .3s; white-space: nowrap; text-align: right; }
-.dsent.on { opacity: 1; }
-.dhelp, .dsend { flex: none; display: grid; place-items: center; border: 0; cursor: pointer; transition: transform .2s, opacity .2s; }
-.dhelp { width: 28px; height: 28px; border-radius: 50%; background: none; color: var(--fg3); } .dhelp:hover { color: var(--fg1); }
-.dsend { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--on-accent); } .dsend.press { transform: scale(.88); }
-.dhelp svg, .dsend svg { width: 17px; height: 17px; }
-.dk { position: absolute; left: 50%; bottom: 74px; z-index: 3; width: min(50rem, calc(100% - 32px)); transform: translate(-50%, 10px); border-radius: 16px; background: var(--s1); box-shadow: var(--e3); padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; opacity: 0; visibility: hidden; transition: opacity .25s, transform .4s var(--ease), visibility 0s .25s; }
-.dk.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }
-.dk .ph { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.dk .ph i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--accent); } .dk .ph i.w { background: var(--wait); } .dk .ph i.ok { background: var(--ok); } .dk .ph i.c { background: oklch(0.75 0.15 95); }
-.dk .ph em { font-style: normal; font-weight: 500; color: var(--fg3); overflow: hidden; text-overflow: ellipsis; }
-.dk .x { margin-left: auto; border: 0; background: none; color: var(--fg3); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 2px; }
-.dk .msg { font-size: 13.5px; color: var(--fg2); }
-.dk .row { display: flex; gap: 8px; align-items: center; } .dk .row .d-btn { margin-left: auto; }
-.dk .chips { display: flex; gap: 6px; } .dk .chips button { border: 0; font: inherit; padding: 5px 11px; border-radius: 8px; font-size: 12.5px; background: var(--s2); color: var(--fg2); cursor: pointer; transition: background .2s, color .2s; }
-.dk .chips button.on { background: var(--accent); color: var(--on-accent); }
-.dk .gate { font-size: 12px; color: var(--fg3); }
-.dk .rows { display: flex; flex-direction: column; gap: 5px; font-size: 13px; } .dk .rows div { display: flex; align-items: center; gap: 8px; }
-.dk .rows b { width: 8px; height: 8px; border-radius: 3px; } .dk .rows b.f { background: oklch(0.64 0.2 25); } .dk .rows b.it { background: oklch(0.75 0.15 70); } .dk .rows b.un { background: oklch(0.68 0.14 230); }
-.dk .rows small { margin-left: auto; color: var(--fg3); font-size: 12px; transition: color .3s; } .dk .rows small.ok { color: var(--ok); font-weight: 600; }
-.dk .steps { display: flex; flex-direction: column; gap: 6px; font-size: 13px; } .dk .steps div { display: flex; align-items: center; gap: 8px; }
-.dk .steps b { width: 12px; height: 12px; border-radius: 50%; flex: none; } .dk .steps b.ok { background: var(--ok); } .dk .steps b.run { box-shadow: inset 0 0 0 2px var(--run); } .dk .steps b.gt { background: var(--wait); }
-.dk .steps small { margin-left: auto; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; color: oklch(from var(--wait) calc(l + .05) c h); background: oklch(from var(--wait) l c h / .18); }
-@media (max-width: 760px) { .dock { padding: 0 10px 4px; } .dbox input { font-size: 16px; } .dsent, .dhelp { display: none; } .dchip { width: 92px; } .dk { width: calc(100% - 20px); } .dk .ph em { display: none; } }
-.ag-r.s-done { cursor: pointer; } .ag-r.s-ask { cursor: pointer; }
 /* Fleet is by access: its own material, a deep gradient, and the tile asks by email */
 .tile.fleet { background: radial-gradient(120% 100% at 100% 0%, oklch(0.55 0.2 300 / .45), transparent 60%), radial-gradient(100% 90% at 0% 100%, oklch(0.6 0.16 220 / .35), transparent 60%), oklch(0.2 0.04 285); color: oklch(0.97 0.01 285); box-shadow: inset 0 1px 0 oklch(1 0 0 / .08); }
 .tile.fleet:hover { background: radial-gradient(120% 100% at 100% 0%, oklch(0.6 0.22 300 / .55), transparent 60%), radial-gradient(100% 90% at 0% 100%, oklch(0.65 0.17 220 / .4), transparent 60%), oklch(0.22 0.05 285); }
 .tile.fleet small { color: oklch(0.85 0.03 285); } .tile.fleet small u { text-decoration: none; font-weight: 600; color: oklch(0.9 0.08 300); }
 .tile.fleet .viz { background: oklch(0.12 0.03 285 / .55); }
-.excl { margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11px; letter-spacing: .04em; color: var(--accent-text); background: var(--accent-soft); vertical-align: 1px; }
-.access { margin-top: 14px; color: var(--fg2); font-size: 14.5px; }
-.access a { color: var(--accent-text); font-weight: 600; margin-left: 6px; text-decoration: none; }
-.access a:hover { text-decoration: underline; }
+
 .fork { margin: 112px 0 0; padding: 48px; border-radius: 22px; background: var(--s1); box-shadow: var(--e3); position: relative; overflow: hidden; display: flex; gap: 32px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 640px) { .fork { padding: 28px 22px; } }
 .fork::after { content: ""; position: absolute; right: -80px; top: -80px; width: 320px; height: 320px; border-radius: 50%; background: var(--glow); filter: blur(60px); pointer-events: none; }
@@ -637,13 +228,28 @@ h1 { animation: rise .8s var(--ease) both; }
 
 .reveal { opacity: 0; transform: translateY(18px); transition: opacity .9s var(--ease), transform .9s var(--ease); }
 .reveal.in { opacity: 1; transform: none; }
-@media (prefers-reduced-motion: reduce) { .reveal, .app { transition: none; opacity: 1; transform: none; } .aurora { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .reveal { transition: none; opacity: 1; transform: none; } .aurora { animation: none; } }
 /* the app's Grain texture, faintly over the page: the tactile touch of paper and film */
-body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; opacity: .07;
+body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 2; opacity: .07;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .dark body::after, [data-theme='dark'] body::after { opacity: .13; filter: invert(1); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) body::after { opacity: .13; filter: invert(1); } }
 @media (prefers-reduced-transparency: reduce), print { body::after { display: none; } }
+
+/* the demo: the app itself, in a frame of the page's own material (the page's grain stays off it). It is wider than the text, as tall as the window
+   allows, and holds its place while it opens */
+.demo { position: relative; z-index: 3; scroll-margin-top: 72px; width: min(1360px, 100vw - 48px); margin: 44px 0 0 50%; transform: translateX(-50%); padding: 14px; border-radius: 28px; text-align: left;
+  background: radial-gradient(90% 70% at 0 0, var(--accent-soft), transparent 70%), var(--s1); box-shadow: var(--e3); }
+.demo-top { display: flex; align-items: center; gap: 16px; min-height: 36px; padding: 0 4px 12px 10px; }
+.demo-top p { font-size: 13.5px; color: var(--fg2); } .demo-top b { font-weight: 600; color: var(--fg1); }
+.demo-top .btn { margin-left: auto; border: 0; font-family: inherit; cursor: pointer; white-space: nowrap; }
+.demo-app { position: relative; height: clamp(560px, 100vh - 170px, 860px); border-radius: 16px; overflow: hidden; background: var(--bg); box-shadow: var(--e1); }
+.demo-app iframe { display: block; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity .4s var(--ease); }
+.demo.is-open iframe { opacity: 1; }
+.demo-wait { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 14px; color: var(--fg3); }
+.demo.is-open .demo-wait { visibility: hidden; }
+@media (max-width: 640px) { .demo { width: calc(100vw - 24px); padding: 10px; border-radius: 24px; } }
+@media (prefers-reduced-motion: reduce) { .demo-app iframe { transition: none; } }
 </style>
 </head>
 <body>
@@ -667,54 +273,23 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   <div class="wrap">
     <span class="eyebrow"><b>Concierge</b><span class="shiny">An agent orchestrator. You take the wheel.</span></span>
     <h1>The legwork, done by agents. <em>Every decision, yours.</em></h1>
-    <p class="lede">Free, open-source AI code review and coding agent orchestration. Claude Code, Codex and Copilot, in parallel on your own machine. Watch it work:</p>
+    <p class="lede">Free, open-source AI code review and coding agent orchestration. Claude Code, Codex and Copilot, in parallel on your own machine. Try it here:</p>
     <div class="cta">
       <span class="star"><a class="btn btn-primary" href="#install">Get started
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></span>
-      <a class="btn btn-quiet" id="full-demo" href="demo/" hidden>Try the full app</a>
       <a class="btn btn-quiet" href="https://github.com/ylkhayat/concierge">View the code</a>
     </div>
 
-    <div class="demo modes" id="demo" role="region" aria-label="Interactive demo: one chat box to plan a project, ship it with agents, answer them, ask what needs you, see the change and keep skills lean" style="--h:150">
-      <div class="d-top">
-        <div class="mswitch" role="tablist" aria-label="Work as"><span class="mpill" aria-hidden="true"></span><button role="tab" aria-selected="false" data-r="0">Developer</button><button role="tab" aria-selected="true" data-r="1">Product</button><button role="tab" aria-selected="false" data-r="2">Design</button></div>
-        <div class="story" id="story"><button data-s="0">Plan</button><button data-s="1">Ship</button><button data-s="2">Answer</button><button data-s="3">Review</button><button data-s="4">See it</button><button data-s="5">Skills</button></div>
+    <div class="demo" id="demo" role="region" aria-label="Concierge itself, running here on made-up data">
+      <div class="demo-top">
+        <p id="demo-said" aria-live="polite"><b>This is the app.</b> The data is made up, and nothing you do here is sent or kept.</p>
+        <button type="button" class="btn btn-quiet" id="demo-full" hidden>Full screen</button>
       </div>
-      <div class="d-app">
-        <nav class="d-rail" aria-label="Views"><button type="button" data-v="inbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>Inbox<span class=badge></span></button><button type="button" data-v="agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>Work</button><button type="button" data-v="plans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.5 12h4l5-6M11.5 12l5 6"/></svg>Plans</button><button type="button" data-v="skills"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8.7 5v10L12 22l-8.7-5V7z"/><path d="M12 7l4 3-1.2 5.5-4.3 1-2.5-4.5z"/></svg>Skills</button><button type="button" data-v="design"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>More</button></nav>
-        <div class="d-main">
-        <div class="d-views">
-          <section class="d-v" data-v="plans">
-            <div class="d-h"><b>Seat pausing</b><small id="d-verdict">Drafting…</small><button type="button" class="d-btn" id="d-ship" disabled>Ship the must-haves</button></div>
-            <div class="pmap" id="d-pmap"><svg aria-hidden="true"></svg></div>
-            <div class="d-tbd"><span>?</span>To be decided<em>Who builds it</em><em>Who owns the DPIA</em></div>
-          </section>
-          <section class="d-v" data-v="agents">
-            <div class="d-h"><b>Work</b><small id="d-agsum">Nothing running</small><span class="excl">Fleet · by access</span></div>
-            <div class="ag" id="ag"><svg aria-hidden="true"></svg>
-              <div class="ag-foot"><span><i style="background:var(--wait)"></i><b data-n="ask">0</b> need you</span><span><i style="background:var(--run)"></i><b data-n="run">0</b> working</span><span><i style="background:var(--ok)"></i><b data-n="done">0</b> ready</span><button type="button" id="ag-sleep">Put Desktop to sleep</button></div>
-            </div>
-          </section>
-          <section class="d-v" data-v="inbox">
-            <div class="d-h"><b>Inbox</b><small id="d-insum">Nothing waits on you</small></div>
-            <div class="d-asks" id="d-asks"></div>
-          </section>
-          <section class="d-v" data-v="design">
-            <div class="d-h"><b>What it changes</b><small>The seat badge, lit wherever it is used</small></div>
-            <div class="bp" id="d-bp"></div>
-          </section>
-          <section class="d-v" data-v="skills">
-            <div class="d-h"><b>review-pr</b><small id="sk-sum"></small><button type="button" class="d-btn" id="sk-act">Analyse</button></div>
-            <div class="sv"><div class="sv-radar" id="sk-radar"></div><div class="sv-axes" id="sk-axes"></div></div>
-            <div class="sv-edits" id="sk-edits"><small></small><ul><li><i></i><span>Move crit into its own skill</span><small>loads only when needed</small></li><li><i></i><span>Drop rules agents already follow</span><small>-640 tokens</small></li><li><i></i><span>State the reply shape once</span><small>-310 tokens</small></li></ul></div>
-          </section>
-          <div class="d-toast" id="d-toast"></div>
-        </div>
-        <div class="dcur" id="dcur" aria-live="polite"><i class="lit"></i><p></p><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l15 8-6.5 1.8L9.5 19z"/></svg></div>
-        <div class="dk" id="dk" role="status" aria-live="polite"></div>
-        <form class="dock" id="dock" autocomplete="off"><div class="dbox"><span class="dchip"><i></i><b id="d-mode">Plan</b></span><input id="d-in" type="text" aria-label="Message Concierge. Type / for places, ? to ask" placeholder="Ask about the plan..." spellcheck="false" enterkeyhint="send"><span class="dsent" id="d-sent">Sent to the agent</span><button type="button" class="dhelp" id="d-help" aria-label="What can I type?"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg></button><button type="submit" class="dsend" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></form>
-        </div>
+      <div class="demo-app">
+        <p class="demo-wait" id="demo-wait" role="status">Opening Concierge...</p>
+        <iframe id="demo-frame" title="Concierge, running on made-up data"></iframe>
       </div>
+      <noscript>The demo needs JavaScript.</noscript>
     </div>
   </div>
 </header>
@@ -848,367 +423,48 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   document.querySelectorAll('.theme button').forEach((b) => b.addEventListener('click', () => { if (!pr) paint() }))
   }
 
-// the whole app on made-up data (demo/), offered where it is published: the Pages workflow makes it
-fetch('demo/app/index.html', { method: 'HEAD' }).then((r) => { document.getElementById('full-demo').hidden = !r.ok }, () => {})
-// the demo: one state behind every view, and one chat box under all of them. The story is typed into the box by itself
-// (plan, ship, answer, ask, see it, a skill), one thing moving at a time, until you touch it; then the box and every control are yours
-;(() => {
-  const D = document.getElementById('demo'); if (!D) return
-  const $ = (q) => D.querySelector(q), $$ = (q) => [...D.querySelectorAll(q)]
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const HUES = [276, 150, 335], ROLE_OF = { plans: 1, design: 2, agents: 0, inbox: 0, skills: 0 }
-  const pill = $('.mpill'), roles = $$('.mswitch button'), story = $('#story'), steps = $$('#story button')
-  const toastEl = $('#d-toast'), dock = $('#dock'), input = $('#d-in'), sentEl = $('#d-sent'), modeEl = $('#d-mode'), sendBtn = $('.dsend'), dk = $('#dk')
-  let auto = !still, timers = [], view = '', role = 1
-  const later = (f, ms) => { const t = setTimeout(f, still ? 0 : ms); timers.push(t); return t }
-  const clearTimeline = () => { timers.forEach(clearTimeout); timers = [] }
-  let tt
-  const toast = (t) => { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => toastEl.classList.remove('on'), 2400) }
-  const press = (b) => { if (!b) return; b.classList.add('press'); setTimeout(() => b.classList.remove('press'), 180) }
-  const wait = (ms) => new Promise((res) => later(res, ms))
-
-  // ---- the one box: a chip for the mode (tinted), the text, a send button. Always ready to type
-  const MODES = { inbox: ['Ask or go', 276, 'Ask about the inbox...'], agents: ['Board', 215, 'Ask about the board...'], plans: ['Plan', 150, 'Ask about the plan...'],
-    design: ['Design', 335, 'Ask about this change...'], skills: ['Skill', 276, 'Ask about this skill...'], conductor: ['Conductor', 95, 'Say what to get done...'], ask: ['Ask or go', 276, 'Ask about the board...'] }
-  const setMode = (k) => { const [m, h, p] = MODES[k]; modeEl.textContent = m; dock.style.setProperty('--mh', h); input.placeholder = p }
-  let gen = 0
-  // types a short message, presses send, then does what the message asks. False when the viewer took over meanwhile
-  const typeSend = async (text, act) => {
-    const g = ++gen; input.value = ''
-    if (still) input.value = text
-    else for (const ch of text) { await wait(38); if (g !== gen) return false; input.value += ch }
-    await wait(still ? 0 : 380); if (g !== gen) return false
-    press(sendBtn); input.value = ''
-    if (!/^[/?]/.test(text)) { sentEl.classList.add('on'); setTimeout(() => sentEl.classList.remove('on'), 1800) }
-    act(); return true
+// the demo: the app itself in a frame, answered by made-up data in the page (dev/demo). The Pages workflow builds it into
+// demo/app; where it isn't there (a clone, before pnpm demo:build) the frame says so
+{
+  const APP = 'demo/app/index.html'
+  const box = document.getElementById('demo'), frame = document.getElementById('demo-frame'), wait = document.getElementById('demo-wait'), full = document.getElementById('demo-full')
+  const inside = () => { try { return frame.contentDocument?.getElementById('root') ? frame.contentWindow : null } catch { return null } }
+  let place = '', tries = 0
+  // the app reads its address when it is told it changed: a tile opens its page without loading the app again. As a phone
+  // it reads it only as it opens, and has no page for planning, design and skills: said above it
+  const phone = () => frame.contentWindow.matchMedia('(max-width: 699px), (max-height: 500px) and (pointer: coarse)').matches, said = document.getElementById('demo-said'), first = said.innerHTML
+  const open = (to) => {
+    const w = inside(), none = phone() && /^\/(plans|design|skills)/.test(to)
+    said.innerHTML = none ? '<b>That page needs a wider screen.</b> On a phone, Concierge has your inbox, tickets, pull requests and agents.' : first
+    if (none) return
+    place = to
+    if (!w) return
+    if (phone()) { place = ''; w.location.replace(new URL(APP + '?at=' + encodeURIComponent(to), location.href)); return }
+    w.history.replaceState(null, '', to); w.dispatchEvent(new PopStateEvent('popstate'))
   }
-
-  const setRole = (r) => { role = r; D.style.setProperty('--h', HUES[r]); pill.style.transform = `translateX(${r * 100}%)`; roles.forEach((b, i) => b.setAttribute('aria-selected', String(i === r))) }
-  const go = (v) => {
-    hideCursor(); view = v; setRole(ROLE_OF[v])
-    $$('.d-rail button').forEach((b) => b.classList.toggle('on', b.dataset.v === v))
-    $$('.d-v').forEach((s) => s.classList.toggle('on', s.dataset.v === v))
-    if (!dk.classList.contains('on') || cardKind === 'hint') setMode(v)
-    if (v === 'agents') place()
-    if (v === 'inbox') renderInbox()
-    if (v === 'design') lightDesign()
-  }
-  const mark = (k, dur) => { steps.forEach((b, i) => b.classList.toggle('on', i === k)); steps[k].style.setProperty('--dur', dur + 's'); const b = steps[k]; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on') }
-
-  // ---- Plans: the plan draws itself; must-haves ringed, nice-to-haves quiet, open decisions left open
-  const N = [['g', 'Seat pausing', 0, 140], ['e', 'Admins pause seats', 27, 60], ['e', 'Billing follows', 27, 220],
-    ['t must', 'Admin pauses a seat', 58, 0], ['t must', 'Resume a seat', 58, 60], ['t nice', 'Pause from the team page', 58, 120],
-    ['t must', 'Billing skips paused seats', 58, 190], ['t nice', 'Email the admin', 58, 250]]
-  const P = [[0, 1], [0, 2], [1, 3], [1, 4], [1, 5], [2, 6], [2, 7]]
-  const map = $('#d-pmap'), msvg = map.querySelector('svg'), shipBtn = $('#d-ship'), verdict = $('#d-verdict')
-  let drawn = false
-  const clearPlan = () => { drawn = false; shipBtn.disabled = true; verdict.textContent = 'Waiting for a goal'; map.querySelectorAll('.n').forEach((n) => n.remove()); msvg.innerHTML = '' }
-  const drawPlan = (fast) => {
-    clearPlan(); verdict.textContent = 'Drafting…'
-    const xy = (i) => [N[i][2] / 100 * map.clientWidth, N[i][3]]
-    const add = (i) => {
-      const [k, label] = N[i], el = document.createElement('span'); el.className = `n ${k}`; el.textContent = label
-      el.style.left = xy(i)[0] + 'px'; el.style.top = xy(i)[1] + 'px'; map.appendChild(el)
-      P.filter(([, b]) => b === i).forEach(([a]) => { const [x1, y1] = xy(a), [x2, y2] = xy(i), w = map.querySelectorAll('.n')[a].offsetWidth
-        msvg.insertAdjacentHTML('beforeend', `<path d="M${x1 + w} ${y1 + 15} C ${x1 + w + 30} ${y1 + 15}, ${x2 - 30} ${y2 + 15}, ${x2} ${y2 + 15}"/>`) })
-    }
-    const fin = () => { drawn = true; shipBtn.disabled = false; verdict.textContent = 'About 1 week for the must-haves, 2 with the rest' }
-    if (fast) { N.forEach((_, i) => add(i)); fin(); return }
-    N.forEach((_, i) => later(() => add(i), 200 + i * 260))
-    later(fin, 200 + N.length * 260)
-  }
-
-  // ---- Agents: machines wired to runs, runs to the command they run
-  const ag = $('#ag'), asvg = ag.querySelector('svg'), foot = ag.querySelector('.ag-foot'), sleepBtn = $('#ag-sleep')
-  const M = [{ id: 'desk', name: 'Desktop', wt: 2 }, { id: 'lap', name: 'Laptop', wt: 2 }, { id: 'mini', name: 'Mac mini', wt: 1 }]
-  const WORK = [
-    ['Admin pauses a seat', ['git worktree add pool-1', 'pnpm vitest run seats', 'gh pr create --draft'], { q: 'Keep a paused seat’s data for how long?', opts: ['90 days', 'Until deleted'] }],
-    ['Resume a seat', ['rg "resumeSeat"', 'pnpm test billing', 'git push']],
-    ['Billing skips paused seats', ['pnpm eval --suite billing', 'Compare with main', 'git push']],
-  ]
-  let runs = [], asleep = false, onAsk = null, onDone = null
-  const el = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; ag.insertBefore(d, foot); return d }
-  for (const m of M) m.el = el('ag-m', `<b>${m.name}</b><em></em><div class="wt">${'<i></i>'.repeat(m.wt)}</div>`)
-  const narrow = () => ag.clientWidth < 640
-  const used = (m) => runs.filter((r) => r.m === m.id).length
-  const free = () => M.filter((m) => !(asleep && m.id === 'desk')).find((m) => used(m) < m.wt) || M[1]
-  const place = () => {
-    const w = ag.clientWidth, h = ag.clientHeight - 52; if (!w) return
-    const mx = 16, mw = w * (narrow() ? 0.34 : 0.22), rx = mx + mw + w * (narrow() ? 0.04 : 0.07), rw = w * (narrow() ? 0.58 : 0.38), cx = rx + rw + w * 0.04
-    const mh = 96, mg = (h - 3 * mh) / 4
-    M.forEach((m, k) => { m.y = mg + k * (mh + mg); m.el.style.transform = `translate(${mx}px,${m.y}px)`; m.el.style.height = mh + 'px'
-      const main = asleep ? 'lap' : 'desk'
-      m.el.classList.toggle('main', m.id === main); m.el.classList.toggle('off', asleep && m.id === 'desk')
-      m.el.querySelector('em').textContent = asleep && m.id === 'desk' ? 'asleep' : m.id === main ? 'main server' : m.id === 'lap' ? 'standby' : 'worker'
-      m.el.querySelectorAll('.wt i').forEach((i, n) => i.classList.toggle('on', n < used(m))) })
-    const sh = 44, sg = (h - 3 * sh) / 4
-    const d = []
-    runs.forEach((r, k) => { r.y = sg + k * (sh + sg); r.el.style.transform = `translate(${rx}px,${r.y}px)`; r.c.style.transform = `translate(${cx}px,${r.y + 7}px)`
-      const m = M.find((x) => x.id === r.m), y1 = m.y + mh / 2, y2 = r.y + 22, x1 = mx + mw
-      d.push(`<path class="s-${r.s}" d="M${x1} ${y1} C ${x1 + 50} ${y1}, ${rx - 50} ${y2}, ${rx} ${y2}"/>`)
-      if (!narrow() && r.s === 'run') d.push(`<path class="s-run" d="M${rx + rw} ${y2} L ${cx} ${y2}"/>`) })
-    asvg.innerHTML = d.join('')
-    const n = { ask: runs.filter((r) => r.s === 'ask').length, run: runs.filter((r) => r.s === 'run').length, done: runs.filter((r) => r.s === 'done').length }
-    for (const k in n) ag.querySelector(`[data-n=${k}]`).textContent = n[k]
-    $('#d-agsum').textContent = runs.length ? `${runs.length} runs on ${new Set(runs.map((r) => r.m)).size} machines` : 'Nothing running'
-    const badge = $('.badge'), was = badge.textContent
-    badge.textContent = n.ask || ''; badge.classList.toggle('on', n.ask > 0)
-    if (n.ask && String(n.ask) !== was) { badge.classList.remove('pop'); void badge.offsetWidth; badge.classList.add('pop') }
-  }
-  const ship = () => {
-    if (runs.length) return
-    shipBtn.disabled = true
-    WORK.forEach(([t, cmds, ask], k) => {
-      const m = free().id, r = { t, cmds, ask, i: 0, s: 'run', min: 1 + k * 2, m, home: m }
-      runs.push(r)
-      r.el = el('ag-r s-run', `<i></i><span>${t}</span><small>${r.min}m</small><button type="button">Answer</button>`)
-      r.c = el('ag-c', cmds[0])
-      r.el.addEventListener('click', () => { if (r.s === 'ask') { stopAuto(); showAsk(r) } else if (r.s === 'done') { stopAuto(); showReady(r) } })
-    })
-    map.querySelectorAll('.n.must').forEach((n) => n.classList.add('sent'))
-    place()
-  }
-  const tick = () => {
-    for (const r of runs) {
-      if (r.s !== 'run') continue
-      r.min += 2; r.el.querySelector('small').textContent = `${r.min}m`
-      if (r.i < r.cmds.length - 1) { r.i++; r.c.textContent = r.cmds[r.i]; if (r.ask && r.i === 2) { r.s = 'ask'; landAsk(r); onAsk?.(r) } }
-      else { r.s = 'done'; r.c.textContent = 'Ready for review'; onDone?.(r) }
-      r.el.className = `ag-r s-${r.s}`
-    }
-    place()
-  }
-  sleepBtn.addEventListener('click', () => {
-    asleep = !asleep; sleepBtn.textContent = asleep ? 'Wake Desktop' : 'Put Desktop to sleep'
-    // asleep: its runs move to a machine with a free worktree; awake: they go back where they started
-    if (asleep) for (const r of runs) { if (r.m === 'desk') r.m = (M.slice(1).find((m) => used(m) < m.wt) || M[1]).id }
-    else for (const r of runs) if (r.home === 'desk') r.m = 'desk'
-    toast(asleep ? 'Desktop asleep: the Laptop took over, every run intact' : 'Desktop is back as the main server, its runs with it')
-    place()
+  const dress = () => inside()?.document.documentElement.classList.toggle('dark', root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches)
+  frame.addEventListener('load', () => {
+    if (!frame.src) return
+    // the app's own addresses (/inbox) are not files here: a frame the browser brings back at one starts from the app's page
+    if (!inside()) { if (tries++ < 2) frame.contentWindow.location.replace(new URL(APP, location.href)); return }
+    dress(); if (place) open(place)
+    // shown once it has drawn something, never as an empty box
+    const drawn = () => inside()?.document.getElementById('root').childElementCount ? box.classList.add('is-open') : setTimeout(drawn, 60)
+    drawn()
   })
-
-  // ---- the card above the box: where an agent's question lands, the assistant answers, the Conductor shows its steps.
-  // It floats over the view (no layout moves) and every card ends in a press of yours
-  let cardRun = null, cardKind = ''
-  const X = '<button class="x" type="button" aria-label="Close">×</button>'
-  const hideCard = () => { dk.classList.remove('on'); cardRun = null; cardKind = ''; ag.classList.remove('ag-hot'); ag.querySelectorAll('.hot').forEach((n) => n.classList.remove('hot')); setMode(view) }
-  const showCard = (kind, mode, html, run = null) => {
-    cardKind = kind; cardRun = run; dk.innerHTML = html; setMode(mode)
-    dk.querySelector('.x')?.addEventListener('click', () => { stopAuto(); hideCard() })
-    dk.classList.remove('on'); void dk.offsetWidth; dk.classList.add('on')
-  }
-  const showAsk = (r) => {
-    if (cardRun === r && cardKind === 'ask') return
-    showCard('ask', 'agents', `<div class="ph"><i class="w"></i>${r.t}<em>asks you</em>${X}</div><div class="msg">${r.ask.q}</div>
-      <div class="row"><span class="chips">${r.ask.opts.map((o, i) => `<button type="button" class="${i ? '' : 'on'}">${o}</button>`).join('')}</span><button class="d-btn" type="button">Send</button></div>`, r)
-    dk.querySelectorAll('.chips button').forEach((c) => c.addEventListener('click', () => { stopAuto(); pick(c) }))
-    dk.querySelector('.d-btn').addEventListener('click', () => { stopAuto(); send(r) })
-  }
-  const landAsk = (r) => { if (!cardRun && (!dk.classList.contains('on') || cardKind === 'conductor' || cardKind === 'hint')) showAsk(r) }
-  const pick = (c) => dk.querySelectorAll('.chips button').forEach((x) => x.classList.toggle('on', x === c))
-  const send = (r) => {
-    press(dk.querySelector('.d-btn'))
-    r.s = 'run'; r.ask = null; r.el.className = 'ag-r s-run'
-    setTimeout(hideCard, 250); toast('Sent. The agent picks it up'); place(); if (view === 'inbox') setTimeout(renderInbox, 300)
-  }
-  const showReady = (r) => {
-    showCard('ready', 'agents', `<div class="ph"><i class="ok"></i>${r.t}<em>ready</em>${X}</div>
-      <div class="rows"><div><b class="f"></b>4 findings<small>1 to check first</small></div><div><b class="it"></b>Intent<small class="iv">proposed</small></div><div><b class="un"></b>Understanding<small>users · code · tour</small></div></div>
-      <div class="row"><span class="gate">Posting and landing stay yours to press</span><button class="d-btn" type="button">Approve</button></div>`, r)
-    dk.querySelector('.d-btn').addEventListener('click', () => { stopAuto(); approve(r) })
-  }
-  const approve = (r) => {
-    press(dk.querySelector('.d-btn'))
-    const iv = dk.querySelector('.iv'); if (iv) { iv.textContent = 'accepted'; iv.classList.add('ok') }
-    r.c.textContent = 'Approved'
-    setTimeout(hideCard, 800); toast('Approved. See what it changes')
-  }
-  const showConductor = () => showCard('conductor', 'conductor', `<div class="ph"><i class="c"></i>ship the must-haves<em>Conductor</em>${X}</div>
-    <div class="steps"><div><b class="ok"></b>Start 3 agents, one per must-have</div><div><b class="run"></b>Wait for the runs</div><div class="g"><b class="gt"></b>Land the stack<small>needs your press</small></div></div>`)
-  const takeMe = (r) => {
-    go('agents'); showReady(r)
-    ag.classList.add('ag-hot'); r.el.classList.add('hot'); r.c.classList.add('hot')
-  }
-  const showAssist = () => {
-    const rr = runs.find((r) => r.s === 'done'), ar = runs.find((r) => r.s === 'ask'), working = runs.filter((r) => r.s === 'run').length
-    const [text, label, open] = rr ? [`${rr.t} is ready: 4 findings, 1 to check first.${working ? ` ${working} more still working.` : ''}`, `Open ${rr.t}`, () => takeMe(rr)]
-      : ar ? [`${ar.t} asks you: ${ar.ask.q}`, 'Answer it', () => { go('agents'); showAsk(ar) }]
-      : ['Nothing needs you yet. Plan and ship, then ask again.', '', null]
-    showCard('assist', 'ask', `<div class="ph"><i class="a"></i>Assistant${X}</div><div class="msg">${text}</div>${open ? `<div class="row"><button class="d-btn go" type="button">${label}</button></div>` : ''}`)
-    if (open) dk.querySelector('.go').addEventListener('click', () => { stopAuto(); open() })
-  }
-  const showHint = (t) => showCard('hint', 'ask', `<div class="ph"><i class="a"></i>Try<em>/ goes places, ? asks</em>${X}</div><div class="msg">${t}</div>`)
-  const HELP = 'Type /inbox, /work, /plans, /skills or /design to go there. Type ? to ask what needs you. Or say “plan seat pausing”.'
-
-  // ---- Inbox: what waits on you; an answer resumes the run on the board
-  const renderInbox = () => {
-    const asks = runs.filter((r) => r.s === 'ask')
-    $('#d-insum').textContent = asks.length ? `${asks.length} waits on you` : 'Nothing waits on you'
-    $('#d-asks').innerHTML = asks.length ? '' : '<div class="d-empty">All clear. Agents ask here when a decision is yours.</div>'
-    for (const r of asks) {
-      const c = document.createElement('div'); c.className = 'd-ask'
-      c.innerHTML = `<span class="who"><i></i>${r.t} · asks you</span><span class="q">${r.ask.q}</span><span class="opts">${r.ask.opts.map((o, i) => `<span class="${i ? '' : 'on'}">${o}</span>`).join('')}<button type="button" class="d-btn">Send</button></span>`
-      c.querySelectorAll('.opts > span').forEach((o) => o.addEventListener('click', () => { c.querySelectorAll('.opts > span').forEach((x) => x.classList.toggle('on', x === o)) }))
-      c.querySelector('.d-btn').addEventListener('click', () => { c.classList.add('gone'); r.s = 'run'; r.ask = null; r.el.className = 'ag-r s-run'; if (cardRun === r) hideCard(); toast('Sent. The agent picks it up'); place(); setTimeout(renderInbox, 450) })
-      $('#d-asks').appendChild(c)
-    }
-  }
-
-  // ---- Design: the changed component, lit wherever it is used
-  const rows = [['Team', [1, 1, 0]], ['Billing', [0, 1, 1]], ['Settings', [1, 0, 0]]]
-  const scr = (on) => `<span class="scr${on ? ' on' : ''}"><i style="left:6%;top:8%;width:14%;height:84%"></i><i style="left:26%;top:14%;width:40%;height:28%"></i><i class="${on ? 'c' : ''}" style="left:26%;top:52%;width:22%;height:14%"></i><i style="left:72%;top:14%;width:22%;height:52%"></i></span>`
-  const bp = $('#d-bp'); bp.innerHTML = rows.map(([d, on]) => `<div class="row"><b>${d}</b>${on.map(scr).join('')}</div>`).join('')
-  const lightDesign = () => { bp.classList.remove('lit'); void bp.offsetWidth; setTimeout(() => bp.classList.add('lit'), still ? 0 : 500) }
-
-  // ---- Skills: one skill, scored. Analyse drafts the edits, a pull request ends it; a question is answered by the cursor, on the page
-  const AX = [['Lean', 38, 70], ['Room', 52, 70], ['Calm', 64, 72], ['Focus', 58, 58], ['Sound', 80, 82], ['Fit', 68, 68]]
-  const skAct = $('#sk-act'), skEdits = $('#sk-edits'), curEl = $('#dcur'), curLit = curEl.querySelector('.lit'), curSay = curEl.querySelector('p'), curPtr = curEl.querySelector('svg')
-  const at = (i, r) => { const a = (i * 60 - 90) * Math.PI / 180; return [130 + r * Math.cos(a), 104 + r * Math.sin(a)].map((n) => n.toFixed(1)).join(',') }
-  const shape = (vals) => vals.map((v, i) => at(i, v * 0.78)).join(' ')
-  $('#sk-radar').innerHTML = `<svg viewBox="26 0 208 208" role="img" aria-label="Radar of the six scores">${[26, 52, 78].map((r) => `<polygon class="web" points="${AX.map((_, i) => at(i, r)).join(' ')}"/>`).join('')}<polygon class="was" points="${shape(AX.map((a) => a[1]))}"/><polygon class="now"/>${AX.map(([n], i) => { const [x, y] = at(i, 94).split(','); return `<text x="${x}" y="${+y + 4}">${n}</text>` }).join('')}</svg>`
-  $('#sk-axes').innerHTML = AX.map(([n]) => `<div data-ax="${n}"><span>${n}</span><u><i></i></u><b></b></div>`).join('')
-  let skStage = 0, skFrame = 0, vals = AX.map((a) => a[1])
-  const setSkill = (stage) => {
-    skStage = stage
-    const to = AX.map((a) => a[stage ? 2 : 1]), from = vals, t0 = performance.now()
-    skAct.textContent = ['Analyse', 'Open PR', 'PR open'][stage]; skAct.disabled = stage === 2
-    $('#sk-sum').textContent = stage ? 'Overall 60 → 70 with these edits' : 'Overall 60 · $0.42 a run'
-    skEdits.classList.toggle('on', stage > 0)
-    skEdits.firstElementChild.textContent = stage ? '3 edits, about $7 a month less. Focus is what caps it now' : 'Analyse drafts the edits, from its text and its real runs'
-    $('.sv-radar .was').classList.toggle('on', stage > 0)
-    $$('#sk-axes div').forEach((d, i) => { d.querySelector('i').style.width = to[i] + '%'; d.querySelector('b').textContent = to[i] })
-    cancelAnimationFrame(skFrame)
-    const step = (now) => {
-      const k = still ? 1 : Math.max(0, Math.min(1, (now - t0) / 900)), e = 1 - (1 - k) ** 3
-      vals = to.map((v, i) => from[i] + (v - from[i]) * e); $('.sv-radar .now').setAttribute('points', shape(vals))
-      if (k < 1) skFrame = requestAnimationFrame(step)
-    }
-    step(t0)
-  }
-  const skNext = () => { if (skStage > 1) return; hideCursor(); press(skAct); setSkill(skStage + 1); toast(skStage === 1 ? 'Three edits drafted, each one yours to take or skip' : 'Pull request opened. You merge it') }
-
-  // the Concierge cursor: leaves the box, walks to each place and says what it means there
-  let walk = 0
-  function hideCursor() { walk++; curEl.classList.remove('on') }
-  const point = (target, text) => {
-    const m = $('.d-main').getBoundingClientRect(), r = target.getBoundingClientRect(), x = r.left - m.left, y = r.top - m.top
-    const px = x + Math.min(r.width * 0.55, r.width - 24), py = y + Math.min(r.height * 0.6, r.height - 8)
-    curLit.classList.remove('on'); curSay.classList.remove('on')
-    curPtr.style.transform = `translate(${px}px,${py}px)`
-    return () => {
-      Object.assign(curLit.style, { width: r.width + 'px', height: r.height + 'px', transform: `translate(${x}px,${y}px)` })
-      curSay.textContent = text
-      const sx = Math.max(8, Math.min(px + 20, m.width - 238)), sy = Math.min(py + 22, m.height - 90 - curSay.offsetHeight)
-      curSay.style.transform = `translate(${sx}px,${sy}px)`; curLit.classList.add('on'); curSay.classList.add('on')
-    }
-  }
-  const tour = async () => {
-    hideCard(); if (view !== 'skills') go('skills')
-    hideCursor(); const g = walk, pause = (ms) => new Promise((res) => setTimeout(res, ms))
-    const stops = skStage ? [[skEdits, 'These three edits are drafted. Take or skip each, then open the pull request.'], [$('[data-ax=Focus]'), 'Focus stays at 58: the skill does two jobs. Splitting it is the next step.']]
-      : [[$('#sk-radar'), 'Two sides are pulled in: Lean and Room. The rest is healthy.'], [$('[data-ax=Lean]'), 'Lean is 38. Its crit rules load on every run, and few runs use them.'], [skAct, 'Analyse drafts the edits that fix it.']]
-    curPtr.style.transition = 'none'; const m = $('.d-main'); curPtr.style.transform = `translate(${m.clientWidth / 2}px,${m.clientHeight - 60}px)`; void curPtr.getBoundingClientRect(); curPtr.style.transition = ''
-    curEl.classList.add('on')
-    for (const [target, text] of stops) {
-      const say = point(target, text); await pause(still ? 0 : 750); if (g !== walk) return
-      say(); await pause(still ? 5000 : 2900); if (g !== walk) return
-    }
-    hideCursor()
-  }
-
-  // ---- what each typed line does
-  const reset = () => {
-    hideCard()
-    runs.forEach((r) => { r.el.remove(); r.c.remove() }); runs = []
-    if (asleep) sleepBtn.click()
-    place(); clearPlan()
-  }
-  const aShip = () => { if (!runs.length) doShip(); go('agents'); showConductor() }
-  const doShip = () => { if (!drawn) return; press(shipBtn); ship(); toast('3 must-haves sent to agents. The nice-to-haves wait') }
-  const CMD = ['plan seat pausing', 'ship the must-haves', '', '? what needs me', '/design', 'what holds this skill back?']
-  const route = (raw) => {
-    const t = raw.trim().toLowerCase(); if (!t) return
-    if (t[0] === '/') {
-      const v = { inbox: 'inbox', work: 'agents', board: 'agents', agents: 'agents', plans: 'plans', plan: 'plans', design: 'design', more: 'design', skills: 'skills', skill: 'skills' }[t.slice(1).trim()]
-      if (!v) return showHint(HELP)
-      hideCard(); go(v); if (v === 'plans' && !map.querySelector('.n')) drawPlan(); return
-    }
-    if (view === 'skills' && (t.endsWith('?') || t[0] === '?')) return tour()
-    if (t[0] === '?') return showAssist()
-    if (/\bship\b/.test(t)) { if (!runs.length && !drawn) return showHint('Plan first: say “plan seat pausing”.'); return aShip() }
-    if (/\bplan\b/.test(t)) { clearTimeline(); reset(); go('plans'); return drawPlan() }
-    showHint(HELP)
-  }
-  const ensure = () => { if (!runs.length) { drawPlan(true); ship() } }
-  const forceAsk = (r) => { if (r.ask && r.s !== 'ask') { r.i = 2; r.s = 'ask'; r.c.textContent = r.cmds[2]; r.el.className = 'ag-r s-ask'; place() } }
-  const forceDone = (r) => { if (r.s !== 'done') { r.ask = null; r.s = 'done'; r.i = r.cmds.length - 1; r.c.textContent = 'Ready for review'; r.el.className = 'ag-r s-done'; place() } }
-
-  // ---- the story, told by itself: one step at a time, each typed into the box
-  const STORY = [
-    async () => { mark(0, 9); reset(); go('plans'); if (!await typeSend(CMD[0], drawPlan)) return; await wait(200 + N.length * 260 + 2400); STORY[1]() },
-    async () => {
-      mark(1, 8); if (!await typeSend(CMD[1], aShip)) return
-      const next = () => { onAsk = null; later(() => STORY[2](), 1800) }; if (runs.some((r) => r.s === 'ask')) next(); else onAsk = next
-    },
-    async () => {
-      mark(2, 8); go('agents'); const r = runs.find((x) => x.s === 'ask'); if (!r) return
-      showAsk(r); await wait(1800)
-      pick(dk.querySelectorAll('.chips button')[1]); await wait(1000)
-      send(r); await wait(900)
-      onDone = (d) => { if (d === runs[0]) { onDone = null; later(() => STORY[3](), 1200) } }
-      if (runs[0].s === 'done') { onDone = null; later(() => STORY[3](), 1200) }
-    },
-    async () => {
-      mark(3, 10); go('agents'); const r = runs[0]
-      if (!await typeSend(CMD[3], showAssist)) return; await wait(2600)
-      press(dk.querySelector('.go')); takeMe(r); await wait(2600)
-      approve(r); await wait(1500); STORY[4]()
-    },
-    async () => { mark(4, 7); hideCard(); if (!await typeSend(CMD[4], () => go('design'))) return; later(() => STORY[5](), 5000) },
-    async () => {
-      mark(5, 17); hideCard(); setSkill(0); go('skills'); await wait(900)
-      if (!await typeSend(CMD[5], tour)) return; await wait(11400)
-      skNext(); await wait(3200); skNext(); later(() => STORY[0](), 3500)
-    },
-  ]
-  const stopAuto = () => { if (!auto) return; auto = false; hideCursor(); clearTimeline(); onAsk = onDone = null; story.classList.remove('auto'); if (!drawn && !map.querySelector('.n')) drawPlan() }
-  const jump = async (k) => {
-    hideCard()
-    if (k === 5) { setSkill(0); go('skills'); return typeSend(CMD[5], tour) }
-    if (k === 0) { reset(); go('plans'); return typeSend(CMD[0], drawPlan) }
-    if (k === 1) { if (!runs.length) { drawPlan(true); go('plans') } return typeSend(CMD[1], aShip) }
-    ensure()
-    if (k === 2) { forceAsk(runs[0]); go('agents'); return setTimeout(() => showAsk(runs[0]), 300) }
-    forceDone(runs[0])
-    if (k === 3) { go('agents'); return typeSend(CMD[3], showAssist) }
-    typeSend(CMD[4], () => go('design'))
-  }
-
-  // ---- controls
-  $$('.d-rail button').forEach((b) => b.addEventListener('click', () => { stopAuto(); gen++; hideCard(); go(b.dataset.v) }))
-  roles.forEach((b, i) => b.addEventListener('click', () => { stopAuto(); gen++; hideCard(); go(['agents', 'plans', 'design'][i]) }))
-  skAct.addEventListener('click', () => { stopAuto(); gen++; skNext() })
-  shipBtn.addEventListener('click', () => { stopAuto(); gen++; doShip(); setTimeout(aShip, 500) })
-  dock.addEventListener('submit', (e) => { e.preventDefault(); stopAuto(); gen++; const t = input.value; input.value = ''; if (!/^[/?]/.test(t.trim()) && t.trim()) { sentEl.classList.add('on'); setTimeout(() => sentEl.classList.remove('on'), 1800) } route(t) })
-  input.addEventListener('focus', () => { if (auto) { stopAuto() } gen++; input.value = '' })
-  input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { hideCard(); input.blur() } })
-  $('#d-help').addEventListener('click', () => { stopAuto(); gen++; input.value = ''; showHint(HELP) })
-  steps.forEach((b, k) => b.addEventListener('click', () => { stopAuto(); clearTimeline(); gen++; steps.forEach((x, i) => x.classList.toggle('on', i === k)); jump(k) }))
+  fetch(APP, { method: 'HEAD' }).then((r) => {
+    if (!r.ok) throw 0
+    frame.src = APP
+    full.hidden = !document.fullscreenEnabled
+  }).catch(() => { wait.textContent = 'The demo is not built here. Run pnpm demo:build in a clone, or open the published page.' })
+  full.addEventListener('click', () => frame.requestFullscreen())
+  document.querySelectorAll('.theme button').forEach((b) => b.addEventListener('click', dress))
+  addEventListener('storage', (e) => { if (e.key === 'theme') setTheme(e.newValue || 'system') }) // (chosen inside the app)
   document.querySelectorAll('[data-go]').forEach((t) => t.addEventListener('click', () => {
-    stopAuto(); clearTimeline(); gen++
-    D.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' })
-    jump({ plans: 0, agents: 1, inbox: 2, review: 3, design: 4, skills: 5 }[t.dataset.go] ?? 1)
+    box.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+    open({ plans: '/plans', agents: '/running', inbox: '/inbox', review: '/review#acme%2Fapp%23101', design: '/design', skills: '/skills' }[t.dataset.go])
   }))
-  setInterval(() => { if (!document.hidden && runs.length && !cardRun) tick() }, still ? 1e9 : 1900)
-  addEventListener('resize', place)
-  setSkill(0); setRole(1); go('plans')
-  let started = false
-  new IntersectionObserver((es) => {
-    if (!es.some((e) => e.isIntersecting) || started) return
-    started = true
-    if (auto) { story.classList.add('auto'); STORY[0]() } else { drawPlan() }
-  }, { threshold: 0.35 }).observe(D)
-})()
+}
 </script>
 </body>
 </html>

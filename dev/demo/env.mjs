@@ -19,4 +19,6 @@ try {
   localStorage.setItem('design', 'next')
   localStorage.setItem('role', 'developer')
 } catch {}
-if (/\.html$/.test(location.pathname)) history.replaceState(null, '', '/inbox')
+// (?at=/running: the page around the frame asks for another one)
+const at = new URLSearchParams(location.search).get('at')
+if (/\.html$/.test(location.pathname)) history.replaceState(null, '', at && /^\/[a-z]/.test(at) ? at : '/inbox')
