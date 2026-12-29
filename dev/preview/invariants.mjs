@@ -1,5 +1,5 @@
 // What must hold on every screen at every width, asserted (the sweep only captures):
-//   node dev/preview/invariants.mjs [groups or screen names, comma separated; default all]
+//   node dev/preview/invariants.mjs [groups or screen names, commas or spaces between them; default all]
 // Needs the preview running (PREVIEW_PORT, default 5199); `pnpm verify:ui` starts one and runs this.
 // On each screen of screens.mjs, loaded once and then resized through INV_WIDTHS (default 1920,1440,1100,820,2560: the
 // four bands' usual windows, then a very wide one; the first is the width a screen loads at):
@@ -46,7 +46,13 @@ import { take } from './steps.mjs'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 const KNOWN = new URL('./invariants.json', import.meta.url).pathname
-const want = process.argv[2]?.split(',')
+const names = process.argv.slice(2).flatMap((a) => a.split(',').filter(Boolean)) // (commas or spaces: each one counts)
+const want = names.length ? names : undefined
+const unknown = names.filter((x) => !SCREENS.some(([g, n]) => x === g || x === n))
+if (unknown.length) {
+  console.error(`no such group or screen: ${unknown.join(', ')} (dev/preview/screens.mjs)`)
+  process.exit(1)
+}
 const screens = SCREENS.filter(([g, n]) => !want || want.includes(g) || want.includes(n))
 const widths = (process.env.INV_WIDTHS ?? '1920,1440,1100,820,2560').split(',').map(Number)
 const base = `http://localhost:${process.env.PREVIEW_PORT ?? 5199}`

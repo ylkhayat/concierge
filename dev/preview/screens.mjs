@@ -155,7 +155,7 @@ export const SCREENS = [
     'settings-machines-word',
     '/inbox?settings=machines&mock=down',
     'developer',
-    [{ there: '.row-slot', says: 'Machine down' }],
+    [{ there: '.row-slot', says: '1 down' }],
   ],
   // back after three hours: one line of what happened, each part the way to its list, closed with one press; and no
   // line when nothing did
