@@ -205,6 +205,8 @@ test('a run that failed, asks or is silent, and is under no heading of the Inbox
         { key: 'acme/app#2', work: '#2', how: 'silent' },
         { key: 'exec:r1', work: 'AC-1', how: 'failed' },
         { key: 'exec:r2', work: 'AC-2', how: 'asks' },
+        { key: 'exec:r3', work: 'AC-3', how: 'failed', group: 'With reviewers' },
+        { key: 'acme/app#4', work: '#4', how: 'failed', group: 'Ready to publish' },
       ],
     }),
   )
@@ -214,6 +216,7 @@ test('a run that failed, asks or is silent, and is under no heading of the Inbox
       ['unseen-trouble', 'acme/app#2', undefined],
       ['unseen-trouble', 'exec:r1', undefined],
       ['unseen-trouble', 'exec:r2', undefined],
+      ['unseen-trouble', 'exec:r3', undefined],
     ],
   )
 })

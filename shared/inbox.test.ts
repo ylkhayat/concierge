@@ -189,6 +189,8 @@ test("a ticket's group is its bucket, unless an agent has it or its last run fai
   assert.equal(ticketGroupOf({ bucket: 'todo', run, queued: { why: 'full' } }), 'todo')
   assert.equal(ticketGroupOf({ bucket: 'needs-you', run }), 'needs-you')
   assert.equal(ticketGroupOf({ bucket: 'shipped' }), 'shipped')
+  for (const bucket of ['tend', 'shipped']) assert.equal(ticketGroupOf({ bucket, run }), 'failed')
+  assert.equal(ticketGroupOf({ bucket: 'shipped', run, pr: { merged: true } }), 'shipped')
 })
 
 test('what waits on you is amber, never the blue of an agent at work', () => {

@@ -1,6 +1,8 @@
 // Concierge checks its own state. Each rule names something that must never be true (a step waiting on a job that is
 // gone, a watch for a run that ended, the same reply posted twice); what it finds is listed (GET /api/audit) and, where
 // one answer is safe, put right. Pure: the facts come in, the findings come out (audit.test.ts replays cases).
+import { YOURS } from '../shared/inbox.ts'
+import type { GroupName } from '../shared/workState.ts'
 import type { Go } from './moves.ts'
 import type { Reply } from './replies.ts'
 import type { Watch } from './watch.ts'
@@ -51,7 +53,7 @@ export type Facts = {
   records?: { id: string; key?: string; task: string; title: string }[]
   /** each run (a PR's id, or exec:<run>) that failed, asks or stopped responding, on open work that is yours to deal with,
    *  and the heading of the Inbox its work is under (none: it is nowhere) */
-  trouble?: { key: string; work: string; how: 'failed' | 'asks' | 'silent'; group?: string }[]
+  trouble?: { key: string; work: string; how: 'failed' | 'asks' | 'silent'; group?: GroupName }[]
 }
 
 const LIVE = new Set(['running', 'queued'])
@@ -103,15 +105,15 @@ export function audit(f: Facts, now = Date.now()): Finding[] {
       what: `The record of a run (${r.task}: ${r.title}) is still open, but the run is gone`,
       fix: { kind: 'end-record', record: r.id },
     })
-  // a run that failed, asks you something or stopped responding, whose work is under no heading of the Inbox: nothing
-  // else tells you, so nobody would ever deal with it
+  // a run that failed, asks you something or stopped responding, whose work is under no heading of the Inbox that is
+  // yours to act on: nothing else tells you, so nobody would ever deal with it
   const HOW = { failed: 'failed', asks: 'asks you something', silent: 'stopped responding' }
   for (const t of f.trouble ?? [])
-    if (!t.group)
+    if (!t.group || !YOURS.includes(t.group))
       out.push({
         rule: 'unseen-trouble',
         key: t.key,
-        what: `The run of ${t.work} ${HOW[t.how]}, but the Inbox lists it nowhere`,
+        what: `The run of ${t.work} ${HOW[t.how]}, but the Inbox ${t.group ? `has it under ${t.group}` : 'lists it nowhere'}`,
       })
   // a watch or job of a go whose holder is gone, closed or stopped: it would wake a run nobody waits for
   for (const w of Object.values(f.watches)) {

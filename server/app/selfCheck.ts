@@ -47,7 +47,7 @@ import { publishWhenDone } from '../publish.ts'
 import { endWatch, once } from './alertsFeed.ts'
 import { planOf } from './drive.ts'
 import { branchRuns } from './drivers.ts'
-import { driveKey, driveOf } from './handoff.ts'
+import { driveKey } from './handoff.ts'
 import { ticketsOf } from './linked.ts'
 import { rerequestReviews } from './logins.ts'
 import { pr } from './scopeView.ts'
@@ -69,28 +69,26 @@ function troubleNow(): AuditFacts['trouble'] {
     ...prs
       .filter((p) => !p.closed && !p.dismissed)
       .flatMap((p) => {
-        const how = howOf(p.silent, p.flow.state === 'asks', broke(p.job?.state))
-        return how ? [{ key: p.id, work: `#${p.number}`, how, group: at.get(`pr:${p.id}`) }] : []
+        // (its own run, unless its stack's agent spoke of it since; or its stack's pass, unless it waits on nothing more)
+        const own = broke(p.job?.state) && !((p.byStack?.at ?? '') > (p.job?.endedAt ?? ''))
+        const how = howOf(p.silent, p.flow.state === 'asks', own || (!!p.stackEnded && p.status !== 'approved'))
+        return how && !atWork(how, at.get(`pr:${p.id}`))
+          ? [{ key: p.id, work: `#${p.number}`, how, group: at.get(`pr:${p.id}`) }]
+          : []
       }),
-    ...prs
-      .filter((p) => p.stackEnded && p.stack![0].number === p.number && !p.dismissed)
-      .map((p) => ({
-        key: `exec:${driveOf(driveKey(state.prs[p.id]))?.id}`,
-        work: `the stack of #${p.number}`,
-        how: 'failed' as const,
-        group: at.get(`pr:${p.id}`),
-      })),
     // (one handed over is someone else's now)
     ...tickets
       .filter((t) => t.run && !['closed', 'handed'].includes(t.bucket))
       .flatMap((t) => {
-        const how = howOf(t.silent, t.bucket === 'needs-you', !t.busy && broke(t.run!.state))
+        const how = howOf(t.silent, t.bucket === 'needs-you', !t.busy && !t.pr?.merged && broke(t.run!.state))
         const group =
           at.get(`ticket:${t.id}`) ?? t.prs.map((p) => at.get(`pr:${p.repo}#${p.number}`)).find((g) => g !== undefined)
-        return how ? [{ key: `exec:${t.run!.id}`, work: t.id, how, group }] : []
+        return how && !atWork(how, group) ? [{ key: `exec:${t.run!.id}`, work: t.id, how, group }] : []
       }),
   ]
 }
+/** Something goes on with it, a command or a check its agent waits on: that end is told, not the run before it. */
+const atWork = (how: string, group?: string) => how !== 'silent' && group === 'Working'
 const broke = (s?: string) => s === 'failed' || s === 'interrupted'
 const howOf = (silent: unknown, asks: boolean, failed: boolean) =>
   silent ? ('silent' as const) : asks ? ('asks' as const) : failed ? ('failed' as const) : undefined

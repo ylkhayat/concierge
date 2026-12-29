@@ -67,7 +67,8 @@ export const ticketGroupOf = (t: TicketFacts): string =>
     ? 'running'
     : !t.queued &&
         BROKE.has(t.run?.state ?? '') &&
-        ['in-progress', 'stalled', 'todo', 'triage', 'backlog'].includes(t.bucket)
+        !(t.bucket === 'shipped' && t.pr?.merged) && // (its work is in, whatever the last run did)
+        ['in-progress', 'stalled', 'todo', 'triage', 'backlog', 'tend', 'shipped'].includes(t.bucket)
       ? 'failed'
       : t.bucket
 

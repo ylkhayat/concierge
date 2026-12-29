@@ -201,7 +201,7 @@ test('a stack’s pass that failed, or was cut, is on the stack’s row, is told
   assert.deepEqual(toldBy(fails), ['failed: #6: Drive stack failed'])
   assert.deepEqual(row('pr:o/r#6'), ['Failing', 'Failed'])
   assert.deepEqual(row('pr:o/r#7'), ['Failing', 'Failed'])
-  assert.ok((await unseen()).looked.includes('the stack of #6'))
+  assert.ok((await unseen()).looked.includes('#6'))
   assert.deepEqual((await unseen()).found, [])
   state.aside = ['stack:o/r#6', 'pr:o/r#7', 'pr:o/r#1']
   bus.emit('exec-finished', state.execs.s6)
@@ -211,4 +211,18 @@ test('a stack’s pass that failed, or was cut, is on the stack’s row, is told
   await wait(520)
   cut()
   assert.deepEqual(row('pr:o/r#6'), ['Needs you', 'Interrupted'])
+})
+
+test('a run that failed on a ticket in review is under Failing; one whose pull request was merged since is not', async () => {
+  const reviewed = (id: string, more: object) => {
+    const link = { repo: 'o/r', number: 8, url: '', ...more }
+    ran(id, 'failed', { state: 'In Review', prs: [link] })()
+  }
+  reviewed('AB-4', { state: 'OPEN' })
+  assert.deepEqual(row('ticket:AB-4'), ['Failing', 'Failed'])
+  assert.ok((await unseen()).looked.includes('AB-4'))
+  assert.deepEqual((await unseen()).found, [])
+  reviewed('AB-5', { state: 'MERGED', merged: true })
+  assert.notEqual(row('ticket:AB-5')?.[0], 'Failing')
+  assert.deepEqual((await unseen()).found, [])
 })

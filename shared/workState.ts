@@ -235,7 +235,7 @@ export type TicketFacts = {
   queued?: { why: string }
   state?: string
   run?: { state?: string }
-  pr?: { ci?: string | null; openThreads?: number }
+  pr?: { ci?: string | null; openThreads?: number; merged?: boolean }
   silent?: Silent
 }
 
