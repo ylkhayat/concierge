@@ -29,10 +29,12 @@ const threads = (e: Entry) => Number(/\d+/.exec(e.state.note ?? '')?.[0] ?? 0)
 const publishFailed = (e: Entry) => e.state.state === 'publish' && e.state.note === PUBLISH_FAILED
 const isHere = (e?: Entry) => !!e && !e.away && isYours(e)
 
-/** You started it: a run of a pull request's or a ticket's that Concierge did not start by itself, or any run you
- *  asked for. A side quest is its agent's: the agent is told how it ended. */
+/** You started it: a run of a pull request's or a ticket's that Concierge did not start by itself, a stack's pass
+ *  whoever asked for it (you drive the stack, Concierge only says what is left), or any run you asked for. A side quest
+ *  is its agent's: the agent is told how it ended. */
 export const yours = (r: Pick<Run, 'id' | 'task' | 'asked'>) =>
-  r.task !== 'Side quest' && (/^(job|exec):/.test(r.id) ? r.asked?.by !== 'concierge' : r.asked?.by === 'you')
+  r.task !== 'Side quest' &&
+  (r.id.startsWith('exec:STACK-') || (/^(job|exec):/.test(r.id) ? r.asked?.by !== 'concierge' : r.asked?.by === 'you'))
 
 /** What to say, from what was there at the last look and what is there now. One for each piece of work, a stack being
  *  one; when both fit, it is told as failed. */

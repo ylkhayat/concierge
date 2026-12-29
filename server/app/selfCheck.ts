@@ -47,7 +47,7 @@ import { publishWhenDone } from '../publish.ts'
 import { endWatch, once } from './alertsFeed.ts'
 import { planOf } from './drive.ts'
 import { branchRuns } from './drivers.ts'
-import { driveKey } from './handoff.ts'
+import { driveKey, driveOf } from './handoff.ts'
 import { ticketsOf } from './linked.ts'
 import { rerequestReviews } from './logins.ts'
 import { pr } from './scopeView.ts'
@@ -72,6 +72,14 @@ function troubleNow(): AuditFacts['trouble'] {
         const how = howOf(p.silent, p.flow.state === 'asks', broke(p.job?.state))
         return how ? [{ key: p.id, work: `#${p.number}`, how, group: at.get(`pr:${p.id}`) }] : []
       }),
+    ...prs
+      .filter((p) => p.stackEnded && p.stack![0].number === p.number && !p.dismissed)
+      .map((p) => ({
+        key: `exec:${driveOf(driveKey(state.prs[p.id]))?.id}`,
+        work: `the stack of #${p.number}`,
+        how: 'failed' as const,
+        group: at.get(`pr:${p.id}`),
+      })),
     // (one handed over is someone else's now)
     ...tickets
       .filter((t) => t.run && !['closed', 'handed'].includes(t.bucket))

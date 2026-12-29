@@ -40,6 +40,8 @@ const pr = (number: number, more: object = {}) =>
     ...more,
   } as never)
 state.seeded = true
+const { keepRuns } = await import('./run/records.ts')
+keepRuns() // (each run has its record, as on a started server)
 /** What the Inbox lists, from the lists as the pages have them. */
 const listed = () => entriesOf(views(), buildTicketViews())
 const row = (key: string) => {
@@ -180,4 +182,33 @@ test('a ticket’s run that was cut for good is under Needs you, is told, and th
   assert.deepEqual(row('ticket:AB-3'), ['Needs you', 'Interrupted'])
   assert.ok((await unseen()).looked.includes('AB-3'))
   assert.deepEqual((await unseen()).found, [])
+})
+
+test('a stack’s pass that failed, or was cut, is on the stack’s row, is told whoever asked for it, and brings the stack back', async () => {
+  const stack = [6, 7].map((number) => ({ repo: 'o/r', number, title: 'one', author: 'me' }))
+  for (const number of [6, 7]) pr(number, { stack })
+  const id = 'STACK-r-6'
+  const passes = (run: string, queuedAt: string, how: string) => {
+    state.execs[run] = { id: run, ids: [id], role: 'stack', repo: 'o/r', state: 'queued', queuedAt, queue: [], outcomes: {}, summary: '', said: 'Concierge: comments still without a reply' } as never // prettier-ignore
+    transition('exec', id, run, state.execs[run], 'running', 'test') // (its record is opened as it starts)
+    return () => {
+      state.execs[run].error = 'the provider is down'
+      transition('exec', id, run, state.execs[run], how as never, 'test')
+    }
+  }
+  const fails = passes('s6', '2026-01-10T12:00:00Z', 'failed')
+  await wait(520) // (the latest pass of each stack is kept half a second)
+  assert.deepEqual(toldBy(fails), ['failed: #6: Drive stack failed'])
+  assert.deepEqual(row('pr:o/r#6'), ['Failing', 'Failed'])
+  assert.deepEqual(row('pr:o/r#7'), ['Failing', 'Failed'])
+  assert.ok((await unseen()).looked.includes('the stack of #6'))
+  assert.deepEqual((await unseen()).found, [])
+  state.aside = ['stack:o/r#6', 'pr:o/r#7', 'pr:o/r#1']
+  bus.emit('exec-finished', state.execs.s6)
+  assert.deepEqual(state.aside, ['pr:o/r#1'])
+  delete state.aside
+  const cut = passes('s7', '2026-01-10T13:00:00Z', 'interrupted')
+  await wait(520)
+  cut()
+  assert.deepEqual(row('pr:o/r#6'), ['Needs you', 'Interrupted'])
 })

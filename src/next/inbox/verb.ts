@@ -90,6 +90,16 @@ export function verbOf(item: Pick<Item, 'state' | 'lead'>, of: Of): Verb {
     const at = (path: string) => `/prs/${enc(pr.id)}/${path}`
     const stack = members.length > 1
     if (state === 'publish') return PUBLISH
+    if (pr.stackEnded && (state === 'failed' || state === 'cut'))
+      return {
+        word: word!,
+        busy: 'Starting',
+        done: 'Started',
+        look: 'act',
+        tip: "The stack's agent goes on where it was, in the same conversation",
+        write: { path: '/stacks/drive', body: { pr: pr.id, text: '' } },
+        ...off,
+      }
     if (state === 'approved')
       return { word: word!, tip: 'Opens the pull request on GitHub, where you merge it', look: 'act', href: pr.url }
     if (state === 'rebase' && pr.mine)

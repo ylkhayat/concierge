@@ -13,6 +13,7 @@ import { bus } from '../runner.ts'
 import { signalsOf, signalsPush } from '../signals.ts'
 import { awayAt, awayRead, hereNow, meanwhileNow } from '../whileAway.ts'
 import { desk } from './frontDesk.ts'
+import { driveKey } from './handoff.ts'
 import { awayHere } from './scopeView.ts'
 import { prsHub } from './stream.ts'
 import { conditionOf } from '../../shared/setup.ts'
@@ -122,8 +123,18 @@ function comeBack(keys: string[]) {
   bus.emit('change')
   bus.emit('exec')
 }
+const broke = (s: string) => s === 'failed' || s === 'interrupted'
+/** The work a run is for, as the Inbox names it: its pull request, its tickets, or the pull requests of its stack. */
 const workOfRun = (key: string) =>
-  key.startsWith('exec:') ? (state.execs[key.slice(5)]?.ids ?? []).map((id) => `ticket:${id}`) : [`pr:${key}`]
+  !key.startsWith('exec:')
+    ? [`pr:${key}`]
+    : (state.execs[key.slice(5)]?.ids ?? []).flatMap((id) =>
+        id.startsWith('STACK-')
+          ? Object.values(state.prs)
+              .filter((p) => !p.closed && driveKey(p) === id)
+              .map((p) => `pr:${p.id}`)
+          : [`ticket:${id}`],
+      )
 
 /** What this part does when the server starts (server/index.ts calls each part's, in order). */
 export function startSignals() {
@@ -151,10 +162,10 @@ export function startSignals() {
   bus.on('silent', refresh) // a run stopped saying anything, or spoke again
   bus.on('silent', () => comeBack([...silent.keys()].flatMap(workOfRun)))
   bus.on('finished', (id: string, job: Job) => {
-    if (job.state === 'failed') comeBack([`pr:${id}`])
+    if (broke(job.state)) comeBack([`pr:${id}`])
   })
   bus.on('exec-finished', (run: ExecRun) => {
-    if (run.state === 'failed') comeBack(workOfRun(`exec:${run.id}`))
+    if (broke(run.state)) comeBack(workOfRun(`exec:${run.id}`))
   })
   // what changes with no word said: midnight, and a run gone silent
   every(

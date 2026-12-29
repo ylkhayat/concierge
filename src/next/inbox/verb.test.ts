@@ -82,3 +82,10 @@ test('a machine is let in only by a second press that says the codes match; what
   const sign = of('signin', { setup: plan })
   assert.deepEqual([sign.word, sign.write, sign.open], ['Sign in', undefined, 'accounts'])
 })
+
+test('a stack whose pass failed is tried again as its pass, never as a run of one of its pull requests', () => {
+  const v = of('failed', {
+    pr: pr({ stackEnded: 'failed', flow: { state: 'waiting', next: 'run', why: '', also: [] } }),
+  })
+  assert.deepEqual(v.write, { path: '/stacks/drive', body: { pr: 'acme/app#7', text: '' } })
+})

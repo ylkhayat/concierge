@@ -172,6 +172,7 @@ export type PrFacts = {
   held?: Held // what Publish would send (publish.ts)
   op?: { action: string; state: string }
   silent?: Silent
+  stackEnded?: 'failed' | 'cut' // its stack's pass broke, and nothing ran on it since
 }
 
 /** What a Publish that did not go through leaves beside the word: the notice reads it (server/notices.ts). */
@@ -200,6 +201,8 @@ export function stateOfPr(p: PrFacts): Standing {
   if (p.status === 'failed' || flow.state === 'failed' || flow.state === 'tool-failed') return { state: 'failed' }
   if (p.status === 'ci-failed' || (p.mine && flow.state === 'ci-failed'))
     return { state: 'ci', ...(n && { note: threads(n) }) }
+  // (one that is approved waits on nothing the pass had left to do)
+  if (p.stackEnded && p.status !== 'approved') return { state: p.stackEnded }
   // (changes can be asked for in the review itself, with no thread to count)
   const open: Standing = { state: 'threads', note: n ? String(n) : 'in the review itself' }
   switch (p.status) {

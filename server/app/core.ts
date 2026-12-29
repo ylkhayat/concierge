@@ -86,6 +86,7 @@ export type PrView = Omit<Pr, 'body' | 'bodyHtml'> & {
   stackRun?: 'queued' | 'running'
   silent?: Silent // its agent, or its stack's, stopped saying anything (shared/workState.ts)
   stackUnfinished?: string
+  stackEnded?: 'failed' | 'cut' // how that pass ended, while nothing ran on this one since
   stackWorking?: boolean
   stackHelper?: Helper
   stackRoot?: { since: string; branches: Branch[] }
@@ -393,6 +394,10 @@ function baseViewsNow(): PrView[] {
           ...(stackRun && { stackRun }),
           silent: (p.job?.state === 'running' && silent.get(p.id)) || (stackRun && silentStacks.get(driveKey(p))),
           ...(stackUnfinished && { stackUnfinished }),
+          ...(stackUnfinished &&
+            !((p.job?.queuedAt ?? '') > (lastDrive!.endedAt ?? lastDrive!.queuedAt)) && {
+              stackEnded: lastDrive!.state === 'failed' ? ('failed' as const) : ('cut' as const),
+            }),
           ...(stackWorking && { stackWorking }),
           ...(stackHelper && { stackHelper }),
           ...(stackRoot && { stackRoot }),
