@@ -92,3 +92,8 @@ test('the entries come from the same list as the Inbox', () => {
   const p = { id: ID, repo: 'acme/app', number: 12, title: 'Export', status: 'new', updatedAt: '2026-01-10T12:00:00Z', flow: { state: 'idle' } } as never // prettier-ignore
   assert.deepEqual(says(told(), told(entriesOf([p], []))), ['waits: #12: To review'])
 })
+test('a run you started that was cut for good is told as well, with that word', () => {
+  const loose = run({ id: 'run:2', work: undefined, task: 'Plan', title: 'Split the export', asked: { by: 'you' } })
+  const cut = { ...loose, ended: 'interrupted' as const, endedAt: failed.endedAt }
+  assert.deepEqual(says(told([], [loose]), told([], [cut])), ['failed: Plan was interrupted'])
+})

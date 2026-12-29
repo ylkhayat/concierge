@@ -59,12 +59,14 @@ export type InboxTicket = Omit<TicketFacts, 'run'> & {
   lastComment?: { at: string }
 }
 
+// (cut: by a restart that could not go on with it, store.ts pickUp)
+const BROKE = new Set(['failed', 'interrupted'])
 /** A ticket's own group, from the facts: an agent has it, its last run failed and nothing moved since, or its bucket. */
 export const ticketGroupOf = (t: TicketFacts): string =>
   t.busy
     ? 'running'
     : !t.queued &&
-        t.run?.state === 'failed' &&
+        BROKE.has(t.run?.state ?? '') &&
         ['in-progress', 'stalled', 'todo', 'triage', 'backlog'].includes(t.bucket)
       ? 'failed'
       : t.bucket

@@ -15,7 +15,7 @@ const { buildTicketViews, execBoard, silent } = await import('./app/ticketBoard.
 const { ciChanges, wakeWatch } = await import('./app/alertsFeed.ts')
 const { config } = await import('./config.ts')
 const { transition } = await import('./lifecycle.ts')
-const { loadActivity } = await import('./runner.ts')
+const { bus, loadActivity } = await import('./runner.ts')
 const { state } = await import('./store.ts')
 const { ops } = await import('./actions.ts')
 const { noticesOf } = await import('./notices.ts')
@@ -125,7 +125,6 @@ test('a page in front of you says so; back after half an hour, what happened is 
 })
 
 test('what you set aside is back when its run fails; one that ends well stays aside', async () => {
-  const { bus } = await import('./runner.ts')
   state.aside = ['pr:acme/app#1', 'ticket:AC-1']
   bus.emit('finished', 'acme/app#1', { kind: 'reply', state: 'done' })
   assert.deepEqual(state.aside, ['pr:acme/app#1', 'ticket:AC-1'])
@@ -157,4 +156,28 @@ test('a Publish that failed is on its row and is told, though its fixes still wa
   assert.deepEqual(toldBy(() => op('publish')), ['failed: #5: Publish failed']) // prettier-ignore
   assert.deepEqual(row('pr:o/r#5'), ['Ready to publish', 'Ready to publish · the last try failed'])
   ops.delete('o/r#5')
+})
+
+/** A ticket with one run that ended this way, as a restart or a failure leaves it. */
+const ran = (id: string, state0: string, more: object = {}) => {
+  const run = `run-${id}`
+  execBoard.tickets = [{ id, title: 'a ticket', state: 'In Progress', stateType: 'started', prs: [], labels: [], updatedAt: '2026-01-10T12:00:00Z', ...more } as never] // prettier-ignore
+  state.execs[run] = { id: run, ids: [id], repo: 'o/r', state: 'running', queuedAt: '2026-01-10T12:00:00Z', startedAt: '2026-01-10T12:00:00Z', queue: [], outcomes: {}, summary: '' } as never // prettier-ignore
+  return () => transition('exec', id, run, state.execs[run], state0 as never, 'test')
+}
+const { audit } = await import('./audit.ts')
+const { auditFacts } = await import('./app/selfCheck.ts')
+/** The runs in trouble the self-check finds listed nowhere, and those it looked at. */
+const unseen = async () => {
+  await wait(520) // (the tickets' views are kept half a second)
+  const f = auditFacts()
+  return { looked: f.trouble!.map((t) => t.work), found: audit(f).filter((x) => x.rule === 'unseen-trouble').map((x) => x.key) } // prettier-ignore
+}
+
+test('a ticket’s run that was cut for good is under Needs you, is told, and the self-check looks at it', async () => {
+  const ends = ran('AB-3', 'interrupted')
+  assert.deepEqual(toldBy(ends), ['waits: AB-3: Interrupted'])
+  assert.deepEqual(row('ticket:AB-3'), ['Needs you', 'Interrupted'])
+  assert.ok((await unseen()).looked.includes('AB-3'))
+  assert.deepEqual((await unseen()).found, [])
 })

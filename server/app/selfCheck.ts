@@ -53,35 +53,37 @@ import { rerequestReviews } from './logins.ts'
 import { pr } from './scopeView.ts'
 import { endLoose, looseRecords } from '../run/records.ts'
 import { driveStack, sendReply, stackRunOf } from './stackMoves.ts'
-import { execHub, ticketViews } from './ticketBoard.ts'
-import { prsHub } from './stream.ts'
+import { ticketViews } from './ticketBoard.ts'
+import { views } from './core.ts'
 import { entriesOf } from '../../shared/inbox.ts'
 import { explainedOf } from './webhookSetup.ts'
 import { app } from './works.ts'
 
 /** The runs that need you to know, with where the Inbox lists their work: its own line, or a ticket's pull request's. */
 function troubleNow(): AuditFacts['trouble'] {
-  const prs = prsHub.list(),
-    tickets = execHub.tickets()
+  // (read as they are now: what the pages have is as old as the last page that was open)
+  const prs = views(),
+    tickets = ticketViews()
   const at = new Map(entriesOf(prs, tickets).map((e) => [e.key, e.group]))
   return [
     ...prs
       .filter((p) => !p.closed && !p.dismissed)
       .flatMap((p) => {
-        const how = howOf(p.silent, p.flow.state === 'asks', p.job?.state === 'failed')
+        const how = howOf(p.silent, p.flow.state === 'asks', broke(p.job?.state))
         return how ? [{ key: p.id, work: `#${p.number}`, how, group: at.get(`pr:${p.id}`) }] : []
       }),
     // (one handed over is someone else's now)
     ...tickets
       .filter((t) => t.run && !['closed', 'handed'].includes(t.bucket))
       .flatMap((t) => {
-        const how = howOf(t.silent, t.bucket === 'needs-you', !t.busy && t.run!.state === 'failed')
+        const how = howOf(t.silent, t.bucket === 'needs-you', !t.busy && broke(t.run!.state))
         const group =
           at.get(`ticket:${t.id}`) ?? t.prs.map((p) => at.get(`pr:${p.repo}#${p.number}`)).find((g) => g !== undefined)
         return how ? [{ key: `exec:${t.run!.id}`, work: t.id, how, group }] : []
       }),
   ]
 }
+const broke = (s?: string) => s === 'failed' || s === 'interrupted'
 const howOf = (silent: unknown, asks: boolean, failed: boolean) =>
   silent ? ('silent' as const) : asks ? ('asks' as const) : failed ? ('failed' as const) : undefined
 

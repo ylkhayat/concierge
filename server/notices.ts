@@ -46,12 +46,12 @@ export function noticesOf(was: Told, now: Told, at = new Date().toISOString()): 
   const groupOf = (e: Entry) => e.stack?.key ?? e.key
   const ended = new Set(was.runs.filter((r) => r.ended).map((r) => `${r.id} ${r.endedAt}`))
   for (const r of now.runs) {
-    if (r.ended !== 'failed' || !yours(r) || ended.has(`${r.id} ${r.endedAt}`)) continue
+    if ((r.ended !== 'failed' && r.ended !== 'interrupted') || !yours(r) || ended.has(`${r.id} ${r.endedAt}`)) continue
     const e = r.work ? entry.get(r.work) : undefined
     add(e ? groupOf(e) : (r.work ?? `run:${r.id}`), {
       key: r.work ?? `run:${r.id}`,
       why: 'failed',
-      title: e ? `${e.ref}: ${r.task} failed` : `${r.task} failed`,
+      title: `${e ? `${e.ref}: ` : ''}${r.task} ${r.ended === 'failed' ? 'failed' : 'was interrupted'}`,
       body: [e?.title ?? r.title, r.error].filter(Boolean).join('\n'),
       repo: r.repo,
     })
