@@ -305,10 +305,9 @@ export function Inbox({
     // with the ready plans, so their lines never arrive after the rest; and where nothing needs you, with the numbers
     // its sentence and the pane beside it are made of
     { read: awayRead, away: wasAway } = useAwayRead(),
-    all =
-      skills && setup && awayRead && (said || !wasAway) && (said || read?.some((i) => !i.away && isYours(i)))
-        ? read
-        : undefined
+    // (the line of what happened while you were away comes before anything is drawn under it, so it moves nothing)
+    first = awayRead && (said || !wasAway),
+    all = skills && setup && first && (said || read?.some((i) => !i.away && isYours(i))) ? read : undefined
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set()),
     [awayOpen, setAwayOpen] = useState(false),
     [at, setAt] = useState<{ key?: string; i: number }>({ i: 0 })
@@ -551,7 +550,7 @@ export function Inbox({
           </Button>
         )}
       </header>
-      {all && (
+      {first && (
         <Meanwhile
           scope={scope}
           onOpen={(part) => {
@@ -562,115 +561,117 @@ export function Inbox({
         />
       )}
       <div className="inbox-room" {...open.bind}>
-        <div className="list-scroll">
-          <div ref={list} className={`work-rows ${all ? '' : 'h-full'}`}>
-            {!all ? (
-              lost ? (
-                <div role="alert" className="state-line">
-                  <span className="min-w-0 flex-1 text-fg-2">Concierge is not answering</span>
-                  <Button variant="quiet" size="sm" onClick={() => location.reload()}>
-                    Try again
-                  </Button>
-                </div>
+        {(first || lost) && (
+          <div className="list-scroll">
+            <div ref={list} className={`work-rows ${all ? '' : 'h-full'}`}>
+              {!all ? (
+                lost ? (
+                  <div role="alert" className="state-line">
+                    <span className="min-w-0 flex-1 text-fg-2">Concierge is not answering</span>
+                    <Button variant="quiet" size="sm" onClick={() => location.reload()}>
+                      Try again
+                    </Button>
+                  </div>
+                ) : (
+                  <Reading label="Reading what needs you" />
+                )
               ) : (
-                <Reading label="Reading what needs you" />
-              )
-            ) : (
-              <>
-                {calm &&
-                  (all.length || setup?.length ? (
-                    <Calm
-                      heading="Nothing needs you"
-                      line={<CalmLine scope={scope} />}
-                      action="See all work"
-                      onAction={onWork}
-                      className="inbox-calm-said"
-                    />
-                  ) : focus ? (
-                    <Calm
-                      icon={InboxIcon}
-                      heading={`No open work in ${focus.split('/')[1] ?? focus}`}
-                      line="Its pull requests, the reviews asked of you and your tickets show here."
-                      action="Show every repository"
-                      onAction={onAllRepos}
-                    />
-                  ) : (
-                    <Calm
-                      icon={InboxIcon}
-                      heading="No open work yet"
-                      line="Choose the repositories you work in. Your pull requests, the reviews asked of you and your tickets then show here."
-                      action="Choose repositories"
-                      onAction={onRepos}
-                    />
-                  ))}
-                {sectionsOf(rows).map((s) => (
-                  <section key={s.title}>
-                    <GroupHead
-                      count={{ name: signalOf(s.title), scope }}
-                      open={!folded.has(s.title)}
-                      onToggle={() => setFolded((f) => flip(f, s.title))}
-                    >
-                      {s.title}
-                    </GroupHead>
-                    {!folded.has(s.title) && <ul>{draw(s.rows)}</ul>}
-                  </section>
-                ))}
-                <SkillPlans {...skills!} />
-                <div className="inbox-closed">
-                  {closed.map((g) => (
-                    <section key={g.group}>
+                <>
+                  {calm &&
+                    (all.length || setup?.length ? (
+                      <Calm
+                        heading="Nothing needs you"
+                        line={<CalmLine scope={scope} />}
+                        action="See all work"
+                        onAction={onWork}
+                        className="inbox-calm-said"
+                      />
+                    ) : focus ? (
+                      <Calm
+                        icon={InboxIcon}
+                        heading={`No open work in ${focus.split('/')[1] ?? focus}`}
+                        line="Its pull requests, the reviews asked of you and your tickets show here."
+                        action="Show every repository"
+                        onAction={onAllRepos}
+                      />
+                    ) : (
+                      <Calm
+                        icon={InboxIcon}
+                        heading="No open work yet"
+                        line="Choose the repositories you work in. Your pull requests, the reviews asked of you and your tickets then show here."
+                        action="Choose repositories"
+                        onAction={onRepos}
+                      />
+                    ))}
+                  {sectionsOf(rows).map((s) => (
+                    <section key={s.title}>
                       <GroupHead
-                        count={{ name: HEADING_SIGNAL[g.group], scope }}
-                        hint={calm && g.group === 'Working' ? undefined : hintOf(g.group, g.items, now, next)}
-                        open={unfolded.has(g.group)}
-                        onToggle={() => setUnfolded((u) => flip(u, g.group))}
+                        count={{ name: signalOf(s.title), scope }}
+                        open={!folded.has(s.title)}
+                        onToggle={() => setFolded((f) => flip(f, s.title))}
                       >
-                        {g.group}
+                        {s.title}
                       </GroupHead>
-                      {unfolded.has(g.group) && <ul>{draw(below.filter((r) => r.section === g.group))}</ul>}
+                      {!folded.has(s.title) && <ul>{draw(s.rows)}</ul>}
                     </section>
                   ))}
-                </div>
-                {away.length > 0 && (
-                  <section aria-label="Set aside and snoozed" className="inbox-away">
-                    <Button
-                      variant="row"
-                      aria-expanded={awayOpen}
-                      onClick={() => setAwayOpen((o) => !o)}
-                      className="inbox-away-hit"
-                    >
-                      {awaySays(away)}
-                      <ChevronRight aria-hidden className={awayOpen ? 'rotate-90' : ''} />
-                    </Button>
-                    {awayOpen && (
-                      <ul>
-                        {away.map((i) => (
-                          <li key={`${i.away!.how}:${i.key}`}>
-                            <WorkRow
-                              quiet
-                              lead={<StateMark state={i.state.state} />}
-                              id={i.ref}
-                              name={i.title}
-                              from={i.away!.how === 'aside' ? '' : untilSays(i.away!.until)}
-                              word={i.away!.how === 'aside' ? 'Set aside' : 'Snoozed'}
-                              age={short(i.at, now)}
-                              link={{ href: hrefOf(i.open), onClick: plainClick(() => openIt(i)) }}
-                              act={
-                                <ActBtn variant="ghost" size="sm" run={() => bringBack(i, i.away!.how)}>
-                                  Bring back
-                                </ActBtn>
-                              }
-                            />
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                )}
-              </>
-            )}
+                  <SkillPlans {...skills!} />
+                  <div className="inbox-closed">
+                    {closed.map((g) => (
+                      <section key={g.group}>
+                        <GroupHead
+                          count={{ name: HEADING_SIGNAL[g.group], scope }}
+                          hint={calm && g.group === 'Working' ? undefined : hintOf(g.group, g.items, now, next)}
+                          open={unfolded.has(g.group)}
+                          onToggle={() => setUnfolded((u) => flip(u, g.group))}
+                        >
+                          {g.group}
+                        </GroupHead>
+                        {unfolded.has(g.group) && <ul>{draw(below.filter((r) => r.section === g.group))}</ul>}
+                      </section>
+                    ))}
+                  </div>
+                  {away.length > 0 && (
+                    <section aria-label="Set aside and snoozed" className="inbox-away">
+                      <Button
+                        variant="row"
+                        aria-expanded={awayOpen}
+                        onClick={() => setAwayOpen((o) => !o)}
+                        className="inbox-away-hit"
+                      >
+                        {awaySays(away)}
+                        <ChevronRight aria-hidden className={awayOpen ? 'rotate-90' : ''} />
+                      </Button>
+                      {awayOpen && (
+                        <ul>
+                          {away.map((i) => (
+                            <li key={`${i.away!.how}:${i.key}`}>
+                              <WorkRow
+                                quiet
+                                lead={<StateMark state={i.state.state} />}
+                                id={i.ref}
+                                name={i.title}
+                                from={i.away!.how === 'aside' ? '' : untilSays(i.away!.until)}
+                                word={i.away!.how === 'aside' ? 'Set aside' : 'Snoozed'}
+                                age={short(i.at, now)}
+                                link={{ href: hrefOf(i.open), onClick: plainClick(() => openIt(i)) }}
+                                act={
+                                  <ActBtn variant="ghost" size="sm" run={() => bringBack(i, i.away!.how)}>
+                                    Bring back
+                                  </ActBtn>
+                                }
+                              />
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  )}
+                </>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
       {/* the keys, where there are any to press; on the row you are on Enter's is beside its button */}
       {!selected && all && !!walk.length && (
