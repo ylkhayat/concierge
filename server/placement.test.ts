@@ -29,30 +29,30 @@ const add = (
 const idle = { running: 0, slots: 2, freeMb: 9000 }
 
 test('a repository allowed on the main server runs there; one that is not goes to the work machine, then the others', () => {
-  config.repos = { 'acme/api': '/code/api', 'acme/web': '/code/web', 'bliro/app': '/code/app' }
-  config.cloneOn = { 'acme/*': ['main', 'mac', 'win'], 'bliro/app': ['mac', 'win'] }
+  config.repos = { 'acme/api': '/code/api', 'acme/web': '/code/web', 'globex/app': '/code/app' }
+  config.cloneOn = { 'acme/*': ['main', 'mac', 'win'], 'globex/app': ['mac', 'win'] }
   state.settings.workMachine = 'win'
-  add('mac', ['acme/api', 'acme/web', 'bliro/app'])
-  add('win', ['acme/api', 'acme/web', 'bliro/app'])
+  add('mac', ['acme/api', 'acme/web', 'globex/app'])
+  add('win', ['acme/api', 'acme/web', 'globex/app'])
   assert.deepEqual(route('acme/api').order, ['main', 'win', 'mac'])
   assert.equal(place(undefined, idle, new Map(), 'claude', 'acme/api'), 'main')
-  assert.deepEqual(route('bliro/app').order, ['win', 'mac']) // not allowed on the main server
-  assert.equal(place(undefined, idle, new Map(), 'claude', 'bliro/app'), 'win')
-  assert.equal(place('mac', idle, new Map(), 'claude', 'bliro/app'), 'mac') // back where its session is
-  assert.equal(place(undefined, idle, new Map([['win', 2]]), 'claude', 'bliro/app'), 'mac') // the work machine is full
+  assert.deepEqual(route('globex/app').order, ['win', 'mac']) // not allowed on the main server
+  assert.equal(place(undefined, idle, new Map(), 'claude', 'globex/app'), 'win')
+  assert.equal(place('mac', idle, new Map(), 'claude', 'globex/app'), 'mac') // back where its session is
+  assert.equal(place(undefined, idle, new Map([['win', 2]]), 'claude', 'globex/app'), 'mac') // the work machine is full
   assert.equal(place(undefined, { ...idle, running: 2 }, new Map(), 'claude', 'acme/api'), 'win') // the main server is full
   delete state.settings.workMachine
   machines.clear()
 })
 
 test('a repository allowed nowhere, or only on a machine that is offline, says why and runs nowhere', () => {
-  config.repos = { 'bliro/app': '/code/app' }
-  config.cloneOn = { 'bliro/app': [] } // unticked everywhere
-  assert.equal(place(undefined, idle, new Map(), 'claude', 'bliro/app'), undefined)
-  assert.match(whyNowhere('bliro/app', 'claude')!, /isn't allowed on any machine/)
-  config.cloneOn = { 'bliro/app': ['mac'] }
+  config.repos = { 'globex/app': '/code/app' }
+  config.cloneOn = { 'globex/app': [] } // unticked everywhere
+  assert.equal(place(undefined, idle, new Map(), 'claude', 'globex/app'), undefined)
+  assert.match(whyNowhere('globex/app', 'claude')!, /isn't allowed on any machine/)
+  config.cloneOn = { 'globex/app': ['mac'] }
   machines.set('mac', { name: 'mac', base: 'http://mac:4748', seen: 0 }) // no status: offline
-  assert.match(whyNowhere('bliro/app', 'claude')!, /only allowed on mac, which isn't online/)
+  assert.match(whyNowhere('globex/app', 'claude')!, /only allowed on mac, which isn't online/)
   machines.clear()
 })
 
@@ -102,37 +102,37 @@ test('a repository unticked on a machine stays off it even when its organization
 })
 
 test('a setup from before machines were picked: a repository nobody ruled on runs wherever it is checked out', () => {
-  config.repos = { 'acme/api': '/code/api', 'bliro/app': '/code/app' }
-  config.cloneOn = { 'bliro/app': ['win'] } // only bliro/app was ruled on
-  add('win', ['acme/api', 'bliro/app'])
+  config.repos = { 'acme/api': '/code/api', 'globex/app': '/code/app' }
+  config.cloneOn = { 'globex/app': ['win'] } // only globex/app was ruled on
+  add('win', ['acme/api', 'globex/app'])
   assert.deepEqual(route('acme/api').order, ['main', 'win']) // checked out on both, nobody said otherwise
-  assert.deepEqual(route('bliro/app').order, ['win'])
+  assert.deepEqual(route('globex/app').order, ['win'])
   machines.clear()
 })
 
 test('reviews go only to a machine that says it takes them: one on an older version gets Ship runs only', () => {
-  config.repos = { 'bliro/app': '/code/app' }
-  config.cloneOn = { 'bliro/app': ['win'] }
-  add('win', ['bliro/app']) // says nothing about reviews: an older version
-  assert.equal(place(undefined, idle, new Map(), 'claude', 'bliro/app', true), undefined)
-  assert.equal(place(undefined, idle, new Map(), 'claude', 'bliro/app'), 'win') // a Ship run still goes
+  config.repos = { 'globex/app': '/code/app' }
+  config.cloneOn = { 'globex/app': ['win'] }
+  add('win', ['globex/app']) // says nothing about reviews: an older version
+  assert.equal(place(undefined, idle, new Map(), 'claude', 'globex/app', true), undefined)
+  assert.equal(place(undefined, idle, new Map(), 'claude', 'globex/app'), 'win') // a Ship run still goes
   machines.set('win', {
     name: 'win',
     base: 'http://win:4748',
     seen: 0,
-    status: { name: 'win', slots: 2, running: 0, freeMb: 8000, repos: ['bliro/app'], takes: ['review'] },
+    status: { name: 'win', slots: 2, running: 0, freeMb: 8000, repos: ['globex/app'], takes: ['review'] },
   })
-  assert.equal(place(undefined, idle, new Map(), 'claude', 'bliro/app', true), 'win')
+  assert.equal(place(undefined, idle, new Map(), 'claude', 'globex/app', true), 'win')
   machines.clear()
 })
 
 test('a repository no machine can work on now is held, and says why; once one it is allowed on is back, it is not', () => {
-  config.repos = { 'bliro/app': '/code/app', 'acme/api': '/code/api' }
-  config.cloneOn = { 'bliro/*': ['win'], 'acme/api': ['main', 'win'] }
+  config.repos = { 'globex/app': '/code/app', 'acme/api': '/code/api' }
+  config.cloneOn = { 'globex/*': ['win'], 'acme/api': ['main', 'win'] }
   machines.set('win', { name: 'win', base: 'http://win:4748', seen: 0 }) // offline: no status
-  assert.match(heldWhy('bliro/app')!, /only allowed on win, which isn't online/)
+  assert.match(heldWhy('globex/app')!, /only allowed on win, which isn't online/)
   assert.equal(heldWhy('acme/api'), undefined) // the main server may have it, and has it
-  add('win', ['bliro/app'])
-  assert.equal(heldWhy('bliro/app'), undefined)
+  add('win', ['globex/app'])
+  assert.equal(heldWhy('globex/app'), undefined)
   machines.clear()
 })

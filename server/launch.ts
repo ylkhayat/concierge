@@ -360,7 +360,7 @@ export function offDeny(): string[] {
   return [...out, ...BASH_SENDS, ...OWN_API]
 }
 
-/** A connection's tools as Claude Code names them: "claude.ai Bliro Dev" → mcp__claude_ai_Bliro_Dev. */
+/** A connection's tools as Claude Code names them: "claude.ai Globex Dev" → mcp__claude_ai_Globex_Dev. */
 export const toolsOf = (name: string) => `mcp__${name.replace(/[^A-Za-z0-9_-]/g, '_')}`
 
 /** Whether a connection is in for a use: what Settings says, else the default (talk: the switch before this one). */

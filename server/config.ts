@@ -99,7 +99,7 @@ export type Config = {
   >
   skillSources?: string[] // git repositories of skills you added (onboarding, Settings → Skills): their skills reach the agents (setup.ts)
   sourceNames?: Record<string, string> // a name you gave a skill source ("Personal", "Work"), by its link: shown wherever it is named
-  skillHomes?: { skills: Record<string, string>; prefixes: Record<string, string> } // where you moved a local skill (by name, by its prefix like bliro-): offered first next time, never used without your pick
+  skillHomes?: { skills: Record<string, string>; prefixes: Record<string, string> } // where you moved a local skill (by name, by its prefix like globex-): offered first next time, never used without your pick
   removedSkills?: string[] // skills of the sources you took out of use (Settings → Skills): never linked again, until you restore one (skillOverride.ts)
   // Exec mode: ship your Linear tickets with a command such as /my-exec
   exec: {

@@ -64,13 +64,21 @@ const git = async (dir: string, args: string[], timeout = 60_000) => {
   return r.stdout
 }
 
+/** The skills a source keeps for itself: `acme-*` ones where a source is called acme-skills (a company's, beside your own). */
+export const keptApart = (s: Pick<Store, 'places' | 'skills'>) =>
+  s.places.flatMap((p) => {
+    const prefix = p.kind === 'source' && /([a-z0-9]+-)skills(?:\.git)?\/?$/i.exec(p.url ?? '')?.[1].toLowerCase()
+    return prefix && Object.values(s.skills).some((k) => k.name.toLowerCase().startsWith(prefix))
+      ? [{ prefix, label: p.label }]
+      : []
+  })
 /** The owner's stance, as the agent's short system prompt. */
-export const STANCE = (work?: string) =>
+export const STANCE = (kept: { prefix: string; label: string }[] = []) =>
   [
     'You change agent skills as the owner asks.',
     'Models are smart: one clear new skill, short pointers in the others, delete rather than restate, never add rules except a contract Concierge reads.',
     'Skills are provider-neutral: never write them for one agent tool.',
-    `bliro-* work skills belong only in the work source${work ? ` (${work})` : ''}.`,
+    ...kept.map((k) => `${k.prefix}* skills belong only in ${k.label}.`),
   ].join('\n')
 
 /** The agent that drafts: edits the folders under `cwd`, ends with a JSON line. Swapped in tests (a scripted edit). */
@@ -539,12 +547,12 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
       names.map((k) => k.name),
       c.focus,
     )
-    const work_ = ps.find((p) => /\b(work|bliro)\b/i.test(`${p.label} ${p.url ?? ''}`))?.label
+    const kept = keptApart(s)
     const r = rebase
       ? clashes.length
         ? await agent({
             cwd: work,
-            system: STANCE(work_),
+            system: STANCE(kept),
             budgetUsd: 1.5,
             model: 'sonnet',
             prompt: settlePrompt(c.instruction, clashes),
@@ -552,7 +560,7 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
         : { costUsd: 0, text: '' }
       : await agent({
           cwd: work,
-          system: STANCE(work_),
+          system: STANCE(kept),
           budgetUsd,
           prompt: promptOf({
             instruction: c.instruction,

@@ -11,7 +11,7 @@ test('a request is answered under a name of this machine or the tailnet, and no 
     '100.101.102.103:4747',
     'concierge',
     'concierge-macbookpro:4747',
-    'concierge.tailfc8c27.ts.net',
+    'concierge.tail0a1b2c.ts.net',
     'mac.local:4747',
   ])
     assert.ok(hostOk(h), String(h))
@@ -30,7 +30,7 @@ test('a request is answered under a name of this machine or the tailnet, and no 
 test('a change is taken from a page of yours, a script or another machine; not from another site or a sandboxed frame', () => {
   assert.ok(originOk(undefined))
   assert.ok(originOk('http://localhost:5173'))
-  assert.ok(originOk('https://concierge.tailfc8c27.ts.net'))
+  assert.ok(originOk('https://concierge.tail0a1b2c.ts.net'))
   assert.ok(!originOk('https://evil.example'))
   assert.ok(!originOk('null'))
   assert.ok(!originOk('not a url'))

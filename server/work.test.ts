@@ -62,7 +62,7 @@ test('a Work brief speaks only of its parts as they are now: memory from a link 
     at: '',
     links: [],
     said: [
-      { text: 'push #5201', at: '2026-11-19T00:00:00Z', on: 'pr:o/bliro#5201' },
+      { text: 'push #5201', at: '2026-11-19T00:00:00Z', on: 'pr:o/globex#5201' },
       { text: 'keep the log line', at: '2026-11-20T00:00:00Z', on: 'pr:o/desk#2108' },
     ],
   }
@@ -80,8 +80,8 @@ test('a Work brief speaks only of its parts as they are now: memory from a link 
 
 test('a Work that comes apart: the parts no longer linked get a Work of their own, with what was said on them', () => {
   const s: WorkStore = { works: {}, workOf: {} }
-  const w = workFor(s, ['pr:o/desk#2108', 'ticket:DA-1515', 'pr:o/bliro#5201'])
-  remember(w, 'pr:o/bliro#5201', 'push it')
+  const w = workFor(s, ['pr:o/desk#2108', 'ticket:DA-1515', 'pr:o/globex#5201'])
+  remember(w, 'pr:o/globex#5201', 'push it')
   remember(w, 'pr:o/desk#2108', 'keep the log line')
   // the link to #5201 is gone: #2108 and DA-1515 are read on their own
   const a = workFor(s, ['pr:o/desk#2108', 'ticket:DA-1515'])
@@ -96,7 +96,7 @@ test('a Work that comes apart: the parts no longer linked get a Work of their ow
     a.said.map((x) => x.text),
     ['keep the log line'],
   )
-  const b = workFor(s, ['pr:o/bliro#5201'])
+  const b = workFor(s, ['pr:o/globex#5201'])
   assert.notEqual(b.id, a.id)
   assert.deepEqual(
     b.said.map((x) => x.text),

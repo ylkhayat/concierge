@@ -39,33 +39,33 @@ test('a discussion or the planner with nothing let in starts no connector', () =
 })
 
 test('with one let in: connectors start, deferred (ToolSearch), and only that one is allowed', () => {
-  set({ use: { 'claude.ai Bliro Dev': { discussions: true, planner: true } } })
+  set({ use: { 'claude.ai Globex Dev': { discussions: true, planner: true } } })
   const d = reach({ purpose: 'discussion', provider: 'claude', allowed: ['Read'] })
   assert.ok(!d.includes('--strict-mcp-config'))
   assert.deepEqual(d.slice(d.indexOf('--allowedTools'), d.indexOf('--disallowedTools')), [
     '--allowedTools',
     'Read',
     'ToolSearch',
-    'mcp__claude_ai_Bliro_Dev',
+    'mcp__claude_ai_Globex_Dev',
   ])
   // the planner has no built-in tools of its own: ToolSearch alone, so a deferred tool can be found
   const p = reach({ purpose: 'planner', provider: 'claude', tools: [] })
   assert.deepEqual(p.slice(0, 2), ['--tools', 'ToolSearch'])
-  assert.match(reachNote('planner'), /Bliro Dev/)
+  assert.match(reachNote('planner'), /Globex Dev/)
 })
 
 test('the switch before it (talk) still counts for discussions and the planner, never for agents', () => {
-  set({ talk: ['claude.ai Bliro Dev'] })
-  assert.equal(uses('claude.ai Bliro Dev', 'discussions'), true)
-  assert.equal(uses('claude.ai Bliro Dev', 'planner'), true)
-  assert.equal(uses('claude.ai Bliro Dev', 'agents'), true) // agents: on by default, whatever talk says
+  set({ talk: ['claude.ai Globex Dev'] })
+  assert.equal(uses('claude.ai Globex Dev', 'discussions'), true)
+  assert.equal(uses('claude.ai Globex Dev', 'planner'), true)
+  assert.equal(uses('claude.ai Globex Dev', 'agents'), true) // agents: on by default, whatever talk says
 })
 
 test('an agent run: every connection, less the ones off for agents or kept to another workspace', () => {
-  set({ scope: { twilio: ['bliroio'] }, use: { 'claude.ai Gmail': { agents: false } } })
+  set({ scope: { twilio: ['globex'] }, use: { 'claude.ai Gmail': { agents: false } } })
   // off means absent: refused by name, and denied so it never starts (its instructions stay out too)
   const denied = (...n: string[]) => JSON.stringify({ deniedMcpServers: n.map((serverName) => ({ serverName })) })
-  const own = reach({ purpose: 'agent', provider: 'claude', repo: 'bliroio/bliro' })
+  const own = reach({ purpose: 'agent', provider: 'claude', repo: 'globex/app' })
   assert.deepEqual(own, ['--disallowedTools', 'mcp__claude_ai_Gmail', '--settings', denied('claude.ai Gmail')])
   const other = reach({ purpose: 'agent', provider: 'claude', repo: 'ylkhayat/elbuffeh' })
   assert.deepEqual(other, [
@@ -78,14 +78,12 @@ test('an agent run: every connection, less the ones off for agents or kept to an
   assert.ok(!other.includes('--strict-mcp-config'))
 })
 
-test('a discussion in another workspace never gets a connection kept to bliroio', () => {
-  set({ scope: { 'claude.ai Bliro Dev': ['bliroio'] }, use: { 'claude.ai Bliro Dev': { discussions: true } } })
+test('a discussion in another workspace never gets a connection kept to globex', () => {
+  set({ scope: { 'claude.ai Globex Dev': ['globex'] }, use: { 'claude.ai Globex Dev': { discussions: true } } })
   assert.ok(
     reach({ purpose: 'discussion', provider: 'claude', repo: 'ylkhayat/elbuffeh' }).includes('--strict-mcp-config'),
   )
-  assert.ok(
-    !reach({ purpose: 'discussion', provider: 'claude', repo: 'bliroio/bliro' }).includes('--strict-mcp-config'),
-  )
+  assert.ok(!reach({ purpose: 'discussion', provider: 'claude', repo: 'globex/app' }).includes('--strict-mcp-config'))
 })
 
 test('the planner reads Linear by default when there is a Linear key; turned off, it does not', () => {

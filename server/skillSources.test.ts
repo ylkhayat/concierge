@@ -21,7 +21,7 @@ test('a source gives its skills and its commands, each command as a skill of its
     writeFileSync(join(repo, f), t)
   }
   put('skills/review-stack/SKILL.md', '---\ndescription: a skill\n---\n')
-  put('commands/bliro-exec.md', '---\ndescription: a command\n---\nbody')
+  put('commands/globex-exec.md', '---\ndescription: a command\n---\nbody')
   put('commands/review-stack.md', 'a command named like the skill')
   for (const a of [
     ['init', '-q'],
@@ -33,10 +33,10 @@ test('a source gives its skills and its commands, each command as a skill of its
   const got = await sourceSkills()
   assert.deepEqual(
     got.map((s) => s.name),
-    ['bliro-exec', 'review-stack'],
+    ['globex-exec', 'review-stack'],
   )
   assert.ok(got.every((s) => s.source && got[0].source === s.source)) // both from that one source
-  assert.match(readFileSync(join(CONCIERGE_SKILLS, 'bliro-exec', 'SKILL.md'), 'utf8'), /a command/)
+  assert.match(readFileSync(join(CONCIERGE_SKILLS, 'globex-exec', 'SKILL.md'), 'utf8'), /a command/)
   assert.match(readFileSync(join(CONCIERGE_SKILLS, 'review-stack', 'SKILL.md'), 'utf8'), /a skill/) // the skill, not the command
 })
 
@@ -112,8 +112,8 @@ test('a source renamed on GitHub keeps its link form', () => {
     'https://github.com/ylkhayat/agent-skills',
   )
   assert.equal(
-    withRepo('git@github.com:ylkhayat/claude-private.git', 'ylkhayat/bliro-skills'),
-    'git@github.com:ylkhayat/bliro-skills.git',
+    withRepo('git@github.com:ylkhayat/claude-private.git', 'ylkhayat/globex-skills'),
+    'git@github.com:ylkhayat/globex-skills.git',
   )
 })
 
@@ -141,16 +141,16 @@ test('a moved skill keeps its history and pending change, once; one in two sourc
 test("a source's commands and org-skills are checked like its skills, under that source", async () => {
   const repo = repoOf({
     'skills/s/SKILL.md': '---\ndescription: s\n---\nA skill.',
-    'commands/bliro-exec.md': '---\ndescription: run it\n---\nALWAYS do it. NEVER skip it. You MUST do it.',
+    'commands/globex-exec.md': '---\ndescription: run it\n---\nALWAYS do it. NEVER skip it. You MUST do it.',
     'org-skills/flag/SKILL.md': '---\ndescription: a flag\n---\nOrg.',
   })
   config.skillSources = [repo]
   await fetchSourcesNow()
   const { healthStore } = await import('./skillHealthStore.ts')
   const byName = new Map(Object.values(healthStore().skills).map((k) => [k.name, k]))
-  const cmd = byName.get('bliro-exec')
+  const cmd = byName.get('globex-exec')
   assert.ok(cmd?.score, 'the command has scores')
-  assert.equal(cmd.file, 'bliro-exec.md')
+  assert.equal(cmd.file, 'globex-exec.md')
   assert.equal(cmd.place, byName.get('s')?.place) // the same source as its skills
   assert.ok(byName.get('flag')?.score)
 })
@@ -181,12 +181,12 @@ test('a skill of yours: local when no repository has it, else named by the repos
 test('sources take the names you give them; a local skill is offered the source its prefix went to first, never picked', async () => {
   const { nameSource, sourceName, homesFor, prefixOf } = await import('./skillHealthRun.ts')
   const { healthStore } = await import('./skillHealthStore.ts')
-  config.skillSources = ['https://github.com/o/agent-skills', 'https://github.com/o/bliro-skills']
-  assert.equal(sourceName('https://github.com/o/bliro-skills'), 'o/bliro-skills')
-  nameSource('https://github.com/o/bliro-skills', 'Work')
-  assert.equal(sourceName('https://github.com/o/bliro-skills'), 'Work')
+  config.skillSources = ['https://github.com/o/agent-skills', 'https://github.com/o/globex-skills']
+  assert.equal(sourceName('https://github.com/o/globex-skills'), 'o/globex-skills')
+  nameSource('https://github.com/o/globex-skills', 'Work')
+  assert.equal(sourceName('https://github.com/o/globex-skills'), 'Work')
   assert.throws(() => nameSource('https://github.com/x/y', 'Nope'))
-  assert.equal(prefixOf('bliro-exec'), 'bliro-')
+  assert.equal(prefixOf('globex-exec'), 'globex-')
   const s = healthStore()
   s.places = config.skillSources.map((url, i) => ({
     key: `k${i}`,
@@ -198,11 +198,11 @@ test('sources take the names you give them; a local skill is offered the source 
     owned: true,
   }))
   assert.deepEqual(
-    homesFor('bliro-new').map((h) => h.last),
+    homesFor('globex-new').map((h) => h.last),
     [false, false],
   ) // nothing remembered: no pick
-  config.skillHomes = { skills: {}, prefixes: { 'bliro-': 'https://github.com/o/bliro-skills' } }
-  assert.deepEqual(homesFor('bliro-new')[0], { url: 'https://github.com/o/bliro-skills', label: 'Work', last: true })
+  config.skillHomes = { skills: {}, prefixes: { 'globex-': 'https://github.com/o/globex-skills' } }
+  assert.deepEqual(homesFor('globex-new')[0], { url: 'https://github.com/o/globex-skills', label: 'Work', last: true })
 })
 
 test("a command's references: linked beside its SKILL.md, so the path its text names is there", async () => {

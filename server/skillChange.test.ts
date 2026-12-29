@@ -27,6 +27,8 @@ import {
   staleChanges,
   useDraftAgent,
   changeDetail,
+  keptApart,
+  STANCE,
 } from './skillChange.ts'
 import {
   checksOf,
@@ -906,15 +908,29 @@ test("a change asked in words: its sources are the ones the words name, the focu
     findings: [],
     contracts: [],
   })
-  s.skills['work/bliro-standup'] = sk('work', 'bliro-standup')
+  s.skills['work/globex-standup'] = sk('work', 'globex-standup')
   s.skills['theirs/crit'] = sk('theirs', 'crit')
   assert.deepEqual(pickSources('shorten everything', undefined, s), ['agent-skills'])
   assert.deepEqual(pickSources('move crit out of review-pr', undefined, s), ['src'])
-  assert.deepEqual(pickSources('merge bliro-standup into review-pr', undefined, s).sort(), ['src', 'work'])
-  assert.deepEqual(pickSources('shorten it', 'bliro-standup', s), ['work'])
+  assert.deepEqual(pickSources('merge globex-standup into review-pr', undefined, s).sort(), ['src', 'work'])
+  assert.deepEqual(pickSources('shorten it', 'globex-standup', s), ['work'])
   assert.deepEqual(pickSources('tidy the work skills', undefined, s), ['work'])
   assert.deepEqual(pickSources('crit only', undefined, s), ['agent-skills']) // (crit is in a source you do not own)
   useDraftAgent(async () => Promise.reject(new Error('no agent in this test')))
-  const c = startChange({ instruction: 'shorten bliro-standup' }, { ...s, changes: {} })
+  const c = startChange({ instruction: 'shorten globex-standup' }, { ...s, changes: {} })
   assert.deepEqual(c.sources, ['work']) // (the stub stays: the draft runs on in the background)
+})
+
+test("a company's skills stay in its own source: told to the agent for each source whose name says so", () => {
+  const place = (key: string, url: string) => ({ key, kind: 'source' as const, label: key, url, folder: '' })
+  const s = {
+    places: [
+      place('Work', 'https://github.com/o/globex-skills.git'),
+      place('Mine', 'https://github.com/o/agent-skills'),
+    ],
+    skills: { a: { name: 'globex-standup' }, b: { name: 'review-pr' } },
+  } as unknown as Parameters<typeof keptApart>[0]
+  assert.deepEqual(keptApart(s), [{ prefix: 'globex-', label: 'Work' }]) // (no skill is called agent-…: nothing to say)
+  assert.match(STANCE(keptApart(s)), /globex-\* skills belong only in Work\./)
+  assert.doesNotMatch(STANCE(), /belong only/)
 })

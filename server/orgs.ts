@@ -57,7 +57,7 @@ export async function orgs(): Promise<Org[]> {
   const around = await lookAround()
   const owners = workspaceOwners()
   const onLinear = new Set(Object.values(config.exec?.repoByPrefix ?? {}).map((r) => r.split('/')[0].toLowerCase()))
-  // the Linear workspace's name or URL key read in the organization's name (Bliro in bliroio): it uses Linear
+  // the Linear workspace's name or URL key read in the organization's name (Globex in globexhq): it uses Linear
   const named = (owner: string) => {
     const o = owner.toLowerCase().replace(/[^a-z0-9]/g, '')
     return !!around.linear?.some((l) => l.length >= 3 && (o.startsWith(l) || l.startsWith(o)))

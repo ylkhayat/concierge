@@ -59,7 +59,7 @@ fi
 if [ -n "$cmd" ]; then
   # a fresh worktree (a review's, a revise's) has none: install them from the lockfile here, rather than refusing a push
   # the agent then hands to you (agents won't install on their own, and shouldn't have to)
-  # --ignore-scripts: a typecheck needs the packages, not their native builds (desktop-app's postinstall rebuilds electron's
+  # --ignore-scripts: a typecheck needs the packages, not their native builds (a desktop app's postinstall rebuilds electron's
   # native modules, and failed on a machine without g++)
   if [ -f package.json ] && [ ! -d node_modules ]; then
     if [ -f pnpm-lock.yaml ]; then inst="pnpm install --frozen-lockfile --prefer-offline --ignore-scripts"; elif [ -f yarn.lock ]; then inst="yarn install --frozen-lockfile --ignore-scripts"; elif [ -f package-lock.json ]; then inst="npm ci --ignore-scripts"; else inst="npm install --ignore-scripts"; fi
@@ -279,7 +279,7 @@ pwd
  *  POOL_KEEP that sat idle ten minutes go. Never throws. */
 export const POOL_KEEP = Number(process.env.DECK_WORKTREES_KEEP) || 5
 /** POOL_KEEP for the whole machine, not per repository: the one used last gets its worktrees first, the rest share
- *  what's left (a repository idle since yesterday kept its 2 beside bliro's 4: 6 on a machine meant to keep 5). Pure. */
+ *  what's left (a repository idle since yesterday kept its 2 beside globex's 4: 6 on a machine meant to keep 5). Pure. */
 export function allot(repos: { clone: string; n: number; last: number }[], keep = POOL_KEEP): Map<string, number> {
   const out = new Map<string, number>()
   let left = keep

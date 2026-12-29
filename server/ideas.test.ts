@@ -44,10 +44,10 @@ test('what the agent says about an idea is kept: name, brief, size, and an initi
 })
 
 test('it is told the initiatives and ideas of its own workspace only', () => {
-  const t = aroundText({ id: 'i1', org: 'bliro' }, [
-    { id: 'in1', title: 'Growth', kind: 'initiative', org: 'bliro', nodes: [] },
+  const t = aroundText({ id: 'i1', org: 'globex' }, [
+    { id: 'in1', title: 'Growth', kind: 'initiative', org: 'globex', nodes: [] },
     { id: 'in2', title: 'Elsewhere', kind: 'initiative', org: 'personal', nodes: [] },
-    { id: 'i2', title: 'Other idea', org: 'bliro', idea: {}, nodes: [] },
+    { id: 'i2', title: 'Other idea', org: 'globex', idea: {}, nodes: [] },
   ])
   assert.match(t, /in1: Growth/)
   assert.doesNotMatch(t, /Elsewhere/)

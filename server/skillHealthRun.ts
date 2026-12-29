@@ -1269,7 +1269,7 @@ export function nameSource(url: string, name: string) {
   onChange()
 }
 
-/** The prefix a skill shares with its kind (bliro-exec → bliro-): where the last of them went is offered first. */
+/** The prefix a skill shares with its kind (globex-exec → globex-): where the last of them went is offered first. */
 export const prefixOf = (name: string) => name.match(/^[a-z0-9]+-/i)?.[0].toLowerCase()
 /** The sources a local skill can move into, the one it (or its prefix) went to last first; none is picked for you. */
 export function homesFor(name: string) {

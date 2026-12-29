@@ -1,5 +1,5 @@
 // Ideas (server/ideas.ts): a thought kept here before it is a project. Say it rough in the one chat box, in the context it is
-// for (a workspace: Bliro, personal…); the agent shapes it with you, keeps its brief, says how big it looks, and nothing
+// for (a workspace: Globex, personal…); the agent shapes it with you, keeps its brief, says how big it looks, and nothing
 // leaves Concierge until you make it a project or an initiative, then "Put in Linear" like any plan.
 import { ArrowRight, Lightbulb, Target } from 'lucide-react'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'

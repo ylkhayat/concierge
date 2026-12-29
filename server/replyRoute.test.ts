@@ -26,7 +26,10 @@ test('the brief hands over the last report and its steps', () => {
 })
 
 test('a request worded as a question goes to the agent, a plain question may be answered from the report', () => {
-  assert.equal(asksToTry("can't you access bliro dev connector and pick up the transcript from today's standup?"), true)
+  assert.equal(
+    asksToTry("can't you access globex dev connector and pick up the transcript from today's standup?"),
+    true,
+  )
   assert.equal(asksToTry('could you check the logs'), true)
   assert.equal(asksToTry('did you try the dev database?'), true)
   assert.equal(asksToTry('why did the test fail?'), false)

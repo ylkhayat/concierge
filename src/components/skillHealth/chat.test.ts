@@ -52,14 +52,14 @@ test('on a skill, an instruction for it edits it in place; one that reaches othe
 test('a question never starts work: it is left to the cursor, on every Skills page', () => {
   for (const here of [
     {},
-    { skill: 'bliro-exec' },
+    { skill: 'globex-exec' },
     { source: { key: 's', name: 'agent-skills' } },
     { change: { id: 'c1', status: 'ready' } },
     { change: { id: 'c1', status: 'drafting' } },
   ])
     for (const q of ['why is lean so low?', 'what changed in v3', 'explain the findings'])
       assert.equal(wordsAsk(q, here), undefined, q)
-  assert.equal(wordsAsk('lean is low', { skill: 'bliro-exec' }), undefined) // (unclear: answered, not acted on)
+  assert.equal(wordsAsk('lean is low', { skill: 'globex-exec' }), undefined) // (unclear: answered, not acted on)
 })
 test('on a change, words are the note of its redraft; while drafting, or once landed, not', () => {
   assert.deepEqual(wordsAsk('keep the examples in revise', { change: { id: 'c1', status: 'ready' } }), {

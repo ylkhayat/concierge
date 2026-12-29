@@ -50,7 +50,7 @@ test('whether a PR is captured: its own choice first, then its repository, then 
   assert.equal(modeOf('ylkhayat/elbuffeh'), 'auto') // its workspace's
   assert.equal(modeOf('ylkhayat/docs'), 'always')
   assert.equal(modeOf('ylkhayat/quiet'), 'off') // its own, over the workspace
-  assert.equal(modeOf('bliroio/app'), 'off') // nothing said: off
+  assert.equal(modeOf('globex/app'), 'off') // nothing said: off
   assert.equal(wanted('auto', undefined, ui), true)
   assert.equal(wanted('auto', undefined, notUi), false)
   assert.equal(wanted('always', undefined, notUi), true)

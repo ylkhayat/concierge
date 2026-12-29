@@ -93,7 +93,7 @@ test('tabOf: your sources by name, then this machine only; the organization; plu
     { key: 'mine', kind: 'mine' as const, label: '~/.claude/skills' },
     { key: 'plugin:agent-skills@market', kind: 'plugin' as const, label: 'agent-skills@market' },
   ]
-  assert.deepEqual(tabOf({ name: 'bliro-exec', source: 'source' }, { place: 'b' }, places), {
+  assert.deepEqual(tabOf({ name: 'globex-exec', source: 'source' }, { place: 'b' }, places), {
     tab: 'yours',
     group: 'Work',
     order: 1,

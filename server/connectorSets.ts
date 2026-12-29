@@ -47,7 +47,7 @@ const SECTION: Record<string, RunKind> = {
   'Pushing fixes and posting replies': 'publish',
 }
 
-/** A connector's tools as Claude Code names them: "claude.ai Bliro Dev" → mcp__claude_ai_Bliro_Dev (launch.ts toolsOf). */
+/** A connector's tools as Claude Code names them: "claude.ai Globex Dev" → mcp__claude_ai_Globex_Dev (launch.ts toolsOf). */
 export const prefixOf = (name: string) => `mcp__${name.replace(/[^A-Za-z0-9_-]/g, '_')}`
 /**
  * The service behind a connector, the same whichever way it comes: "claude.ai Linear", "plugin:linear:linear" and
@@ -93,7 +93,7 @@ export function repoOfCwd(cwd: string, repos: Record<string, string>): string {
   }
   return best?.repo ?? ''
 }
-/** The repository of a PR's log file (bliroio_bliro_6151.windows.jsonl → bliroio/bliro). */
+/** The repository of a PR's log file (globex_app_6151.windows.jsonl → globex/app). */
 export function repoOfLog(file: string, repos: Record<string, string>): string {
   const f = basename(file)
   return Object.keys(repos).find((r) => f.startsWith(`${r.replace('/', '_')}_`)) ?? ''
