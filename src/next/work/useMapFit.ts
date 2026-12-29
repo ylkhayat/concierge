@@ -13,7 +13,10 @@ import { between, fitOf, HOME, isHome, rectToMap, sameView, type View } from './
 const MOVE_MS = 280
 
 export type MapFit = {
-  /** A rectangle of the page (`getBoundingClientRect`) in the map's own coordinates. */
+  /** The view the map comes to rest at: what stands on the map (the pointer's bubble) is placed for it, never for a frame
+   *  of the move. */
+  view: View
+  /** A rectangle of the page (`getBoundingClientRect`) in the map's own coordinates, as the map comes to rest. */
   pageToMap: (r: { left: number; top: number; width: number; height: number }) => Rect
 }
 
@@ -43,13 +46,15 @@ export function useMapFit({
   const cur = useRef<View>(HOME),
     raf = useRef(0),
     shown = useRef(false),
-    told = useRef(onView)
+    told = useRef(onView),
+    rest = useRef<View>(HOME)
   told.current = onView
   const field = { x: 0, y: top, w: size.w, h: Math.max(0, size.h - top) }
   // as laid out, unless the map is larger than the field it was laid out for, or than the field as it is now
   const made = fitOf(bounds, { x: 0, y: top, w: laid.w, h: Math.max(0, laid.h - top) })
   const whole = !bounds || bounds.y + bounds.h <= field.y + field.h
   const to = isHome(made) && whole ? HOME : fitOf(bounds, field, pad)
+  rest.current = to
   const paint = (v: View) => {
     cur.current = v
     if (layer.current) layer.current.style.transform = isHome(v) ? '' : `translate(${v.x}px, ${v.y}px) scale(${v.k})`
@@ -71,13 +76,14 @@ export function useMapFit({
   }, [ready, to.x, to.y, to.k])
   useEffect(() => () => cancelAnimationFrame(raf.current), [])
   return {
+    view: to,
     pageToMap: (r) => {
       const s = stage.current,
         a = measure()
       if (!s || !a) return { x: 0, y: 0, w: 0, h: 0 }
       // (the page may be drawn larger or smaller than its pixels: Settings → Interface size)
       const z = s.offsetWidth ? a.width / s.offsetWidth || 1 : 1
-      return rectToMap(cur.current, {
+      return rectToMap(rest.current, {
         x: (r.left - a.left) / z,
         y: (r.top - a.top) / z,
         w: r.width / z,

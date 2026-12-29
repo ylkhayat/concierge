@@ -185,7 +185,7 @@ import { NotesCtx, NotesOpenCtx, roomFor } from './notes.ts'
 import { ROUND_WORD, settled, UPDATE_WORD, WORD, type ConcernState, type Update } from './feedback.ts'
 import { needsOf, wrongOf } from './brief.ts'
 import { Maker, Visual, type VisualState } from './Visual.tsx'
-import { boundsOf, HOME, toField, type View as MapView } from './view.ts'
+import { boundsOf, HOME, rectToMap, toField, type View as MapView } from './view.ts'
 import { useMapFit } from './useMapFit.ts'
 import './board.css'
 
@@ -2645,12 +2645,15 @@ export function Board({
     : []
   // (where the bubble may be: on the ground, PAD inside the pane, under the map's head; never across the pane's hairline)
   const headH = map ? MAP_HEAD : 0
-  const tourRoom = {
+  const tourField = {
     x: TOUR_PAD,
     y: headH + TOUR_PAD,
     w: fieldW - 2 * TOUR_PAD,
     h: pageH - headH - 2 * TOUR_PAD,
   }
+  // (a map scaled down to fit shows more of its own coordinates than the field has pixels: the room is the field as the
+  // map has it. Read as pixels, it was a strip of the map with no free ground, and the bubble lay on the box beside it)
+  const tourRoom = onMap ? rectToMap(fit.view, tourField) : tourField
   // what lies over the board while a tour shows: the chat box (and a card standing on it), the lane; in the board's own
   // space, read from the page (zoom included) and again whenever one of them changes size or the board does, never on a timer
   const [obst, setObst] = useState<Rect[]>([])
@@ -2682,7 +2685,7 @@ export function Board({
       ro.disconnect()
       window.removeEventListener('resize', read)
     }
-  }, [!!tour, area.w, area.h, dockH, laneOver, cardOver]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [!!tour, area.w, area.h, dockH, laneOver, cardOver, fit.view.x, fit.view.y, fit.view.k]) // eslint-disable-line react-hooks/exhaustive-deps
   // the pointer's tip and the bubble from the node's ONE rectangle, in one call (tourPlayer.ts anchorOf): they cannot part
   const anchor =
     tour && map && onRect && restT !== undefined
