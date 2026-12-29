@@ -10,8 +10,8 @@
 // and sizes for SWEEP_BUDGET seconds (default 90): what one run did not try, the next does.
 // The sizes are fast-check's (its integers lean to the ends of a range), with the edges of the bands mixed in.
 // At every size, the rules of src/design/audit/predicates.ts and the kit's `clip` (the header of invariants.mjs says
-// each in a line), and no page error. A fault of the first pass fails the run; one of the second is printed (FOUND) and
-// does not, so the same commit always has the same answer. Both print the command that shows it again. SWEEP_WORKERS (default 4) browsers at once; SWEEP_ROTATE=0 leaves the second pass out, or
+// each in a line), and no page error. A fault of a kept case fails the run; one at a drawn size, of either pass, is
+// printed (FOUND) and does not: a run fails only for what was fixed and came back, never for a size nobody had tried. Both print the command that shows it again. SWEEP_WORKERS (default 4) browsers at once; SWEEP_ROTATE=0 leaves the second pass out, or
 // SWEEP_ROTATE=<seed> repeats one; SWEEP_ONLY=<a part of a state's name> runs a part; SWEEP_SHOT=<a folder> keeps a
 // picture of every size shown (with one state and one size: the picture of a fault).
 import fc from 'fast-check'
@@ -150,10 +150,12 @@ if (oneSize) {
 } else {
   const kept = CASES.map((c) => caseOf(c.split(' '))).filter((c) => states.includes(c.state))
   const fixed = fc.sample(turn, { seed: SEED, numRuns: states.length })
+  if (kept.length) passes.push({ name: `${kept.length} kept cases`, jobs: kept, budget: Infinity })
   passes.push({
-    name: `${kept.length} kept cases, then seed ${SEED}`,
-    jobs: [...kept, ...states.map((state, i) => ({ state, ...fixed[i] }))],
+    name: `seed ${SEED}`,
+    jobs: states.map((state, i) => ({ state, ...fixed[i] })),
     budget: Infinity,
+    drawn: true, // (what it finds is told, and fails nothing: a state added draws other sizes for those after it)
   })
   if (ROTATE !== '0') {
     const n = states.length * LEVELS.length * THEMES.length
@@ -162,14 +164,14 @@ if (oneSize) {
       name: `seed ${ROTATE} (this run's own: SWEEP_ROTATE=${ROTATE} repeats it)`,
       jobs: drawn.map((d) => ({ state: states[d.at], ...d.turn })),
       budget: BUDGET,
-      drawn: true, // (what it finds is told, and fails nothing)
+      drawn: true,
     })
   }
 }
 
 // --- the run: the mock has one level at a time, so a pass shows one level's turns, then the other's
 const pages = []
-for (let i = 0; i < Math.min(WORKERS, passes[0].jobs.length); i++) pages.push(await open())
+for (let i = 0; i < Math.min(WORKERS, Math.max(...passes.map((p) => p.jobs.length))); i++) pages.push(await open())
 // warm the page: the first one from a cold vite compiles for seconds
 await pages[0].send('Page.navigate', { url: base + '/' })
 await pages[0].settle(500, 40000)
@@ -260,8 +262,7 @@ if (by.size) {
     'gap: what is in a pane stops at a fixed width on its far side: give the room to the last pane, past its words. cover: something lies on a control: give each its own grid area or layer. measure: cap running text at the reading column, or give a squeezed block the empty room. dock: the region must scroll, and end clear of the chat box (.dock-clear). field, markdown, push: the line says what to do. The others: as `pnpm verify:ui` says.',
   )
 }
-// (the first pass runs first: a fault both passes show is kept as the first one's, and fails)
+// (the kept cases run first: a fault they and a drawn size both show is kept as theirs, and fails)
 const failed = [...by.values()].filter((f) => !f.drawn).length
-if (by.size > failed)
-  console.log(`${by.size - failed} of them only at sizes drawn for this run (FOUND): told, not failed.`)
+if (by.size > failed) console.log(`${by.size - failed} of them only at drawn sizes (FOUND): told, not failed.`)
 process.exit(failed ? 1 : 0)
