@@ -71,6 +71,14 @@ export function happened(id: ConditionId, title: string, text: string): boolean 
   return true
 }
 
+/** What a version before told you of a state that a machine put right itself, no work lost: nothing for you to do. */
+export const putRight = (text: string) => / without holding the state /.test(text) && !/ had never taken /.test(text)
+/** Those notices, taken back. */
+export function dropPutRight() {
+  for (const h of conditions())
+    if (h.id === 'state-differed' && putRight(h.text)) condition(h.id, undefined, h.key.slice(h.id.length + 1))
+}
+
 /** What Setup lists now: the machines that ask to join, and the conditions that stop work or ask for a decision. */
 export const setupNow = () => setupOf(conditions(), waiting())
 

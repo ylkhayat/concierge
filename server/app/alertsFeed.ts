@@ -24,7 +24,7 @@ import {
   type Handover,
 } from '../exec.ts'
 import { stepHash, type NextSteps } from '../next.ts'
-import { condition, conditions, happened, storageCondition, whenConditions } from '../conditions.ts'
+import { condition, conditions, dropPutRight, happened, storageCondition, whenConditions } from '../conditions.ts'
 import { conditionOf } from '../../shared/setup.ts'
 import { randomUUID } from 'node:crypto'
 import { fleet } from '../fleet.ts'
@@ -1234,6 +1234,7 @@ export function startAlertsFeed() {
   {
     const s = state as unknown as Record<string, unknown>
     stateDifferences(s.alerts)
+    dropPutRight()
     for (const k of [
       'autoRelease',
       'releaseSeen',

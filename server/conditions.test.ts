@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { CONDITIONS, conditionOf, setupOf, setupRows, type ConditionId } from '../shared/setup.ts'
 import { lookOf } from '../shared/workState.ts'
-import { condition, conditions, happened, lasting, setupNow, storageCondition } from './conditions.ts'
+import { condition, conditions, dropPutRight, happened, lasting, setupNow, storageCondition } from './conditions.ts'
 
 const ids = Object.keys(CONDITIONS) as ConditionId[]
 const clear = () => conditions().forEach((c) => condition(c.id, undefined, c.key.slice(c.id.length + 1) || undefined))
@@ -67,6 +67,16 @@ test('what happened once is kept once, the newest twelve of its kind', () => {
   assert.equal(happened('state-differed', 'a and b', 'n0'), false)
   for (let i = 1; i < 15; i++) happened('state-differed', 'a and b', `n${i}`)
   assert.equal(conditions().length, 12)
+  clear()
+})
+
+test('a difference a machine put right itself, told by a version before, is taken back; one that cost work stays', () => {
+  const again =
+    "a was at the same change as b without holding the state b has, so it took b's whole state again: 3 of its entries differed."
+  happened('state-differed', 'a and b', `${again} What it held is kept.`)
+  happened('state-differed', 'a and b', `${again} It held work b had never taken (its own).`)
+  dropPutRight()
+  assert.deepEqual(conditions().map((c) => c.text), [`${again} It held work b had never taken (its own).`]) // prettier-ignore
   clear()
 })
 

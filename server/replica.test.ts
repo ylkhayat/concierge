@@ -1542,6 +1542,33 @@ test(
 )
 
 test(
+  'a follower whose state is not what it should be puts it right by itself: nothing of its own is lost, so no one is told',
+  { timeout: 60_000 },
+  async () => {
+    const f = await pair(28151)
+    const { win } = f
+    let { mac } = f
+    try {
+      win.set('o/r#1', { title: 'as win has it' })
+      await until(() => inStep(mac, 'as win has it'))
+      await stopped(mac)
+      // one entry went wrong on mac (a character cut in two on its way did this), with nothing done there
+      const d = new DatabaseSync(join(mac.state, 'state.mac.db'))
+      d.prepare("UPDATE entries SET value = replace(value, 'as win has it', 'cut') WHERE key = 'prs/o/r#1'").run()
+      d.close()
+      mac = await f.start.mac(mac.root)
+      // (what it held is still kept, for who looks into it)
+      await until(async () => kept(mac).some((c) => c['o/r#1'] === 'cut'))
+      await until(() => inStep(mac, 'as win has it'))
+      assert.deepEqual([(await mac.ask()).said, (await win.ask()).said], [[], []])
+      assert.equal(kv(mac, 'mac', 'notices') ?? '[]', '[]')
+    } finally {
+      for (const m of [win, mac]) m.p.kill()
+    }
+  },
+)
+
+test(
   'what was replaced on a follower is said on the machine that runs Concierge too, kept through a restart until it is, and the copy it names stays',
   { timeout: 120_000 },
   async () => {

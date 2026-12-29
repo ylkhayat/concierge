@@ -30,7 +30,7 @@ import {
 } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { CLAUDE_HOME, sessionDir } from './agentHome.ts'
-import { condition, happened } from './conditions.ts'
+import { condition, happened, putRight } from './conditions.ts'
 import { reloadConfig } from './config.ts'
 import { signInFile } from './signinRules.ts'
 import { settingsSync } from './settingsSync.ts'
@@ -424,8 +424,9 @@ const heldIn = (copy?: string) =>
   copy ? `What it held is kept in its snapshots folder: ${basename(copy)}.` : 'No copy of what it held could be kept.'
 /**
  * What to say when this machine's state is replaced by `from`'s, and `n` of its entries differ. Said where that may
- * cost something: this machine had worked on from an older copy; its state was said to be the same (`again`); or `from`
- * never took work that is here. Not said of one that is only new, or far behind.
+ * cost something: this machine had worked on from an older copy, or `from` never took work that is here. Not said of one
+ * that is only new, or far behind; nor of one whose state was said to be the same and was not (`again`), with no work of
+ * its own in it: it has put that right itself and nothing is lost, so it is for the log (pullState), not for you.
  */
 function whatReplaced(from: string, n: number, again: boolean, taken?: Record<string, Claim>): string | undefined {
   const me = fleet.machine,
@@ -434,6 +435,7 @@ function whatReplaced(from: string, n: number, again: boolean, taken?: Record<st
   if (went)
     return `${me} had worked on from an older copy of its state since ${went}, and ${from} runs Concierge now, so ${me} took ${from}'s state whole: ${n} of its entries differed.`
   if (!n) return // (nothing differs: only in what that machine counts and this one keeps elsewhere)
+  if (again && taken && !lacks) return
   if (again)
     return `${me} was at the same change as ${from} without holding the state ${from} has, so it took ${from}'s whole state again: ${n} of its entries differed.${lacks && ` It held work ${from} had never taken (${lacks}).`}`
   if (lacks)
@@ -449,6 +451,7 @@ const notices = () => JSON.parse(db.getKv('notices') || '[]') as Notice[]
 const keepNotices = (l: Notice[]) => db.setKv('notices', JSON.stringify(l.slice(-10)))
 /** Said here, once: sent again (an answer that never came), it is the same one. */
 function show({ machine, from, text }: Notice) {
+  if (putRight(text)) return // (kept by a version before, which said it)
   if (happened('state-differed', `${machine} and ${from} held different states`, text)) console.warn(`replica: ${text}`)
 }
 /** Notices of a follower, or this machine's own: how many are in the state from here on (none: it may not save now). */
@@ -604,6 +607,10 @@ async function pullState() {
         (n, r) => whatReplaced(from, n, again, r.taken),
       )
       whole ||= r.whole
+      if (again && r.took.length)
+        console.warn(
+          `replica: ${fleet.machine} was at the same change as ${from} without its state; put right from ${from}'s. ${r.took.length} of its entries differed: ${r.took.slice(0, 10).join(', ')}. ${heldIn(r.copy)}`,
+        )
       if (r.whole && startedFromCopy()) {
         // what a copy lacked is here: this database holds that machine's state now. From this first answer on, whatever
         // comes of the pages after it: taken whole again, what this machine did would leave the few copies kept
