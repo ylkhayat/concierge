@@ -1125,7 +1125,8 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 // the switch: the tour, or the app itself in a frame, answered by made-up data in the page (dev/demo). The Pages workflow
 // builds it into demo/app; where it isn't there (a clone, before pnpm demo:build) there is only the tour
 ;(() => {
-  const APP = 'demo/app/index.html', $ = (id) => document.getElementById(id)
+  let APP = 'demo/app/index.html'
+  const $ = (id) => document.getElementById(id)
   const box = $('demo'), tour = $('tour'), app = $('demo-app'), frame = $('demo-frame'), wait = $('demo-wait'), full = $('demo-full'), sw = $('demo-switch'), said = $('demo-said')
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   const SAYS = {
@@ -1151,13 +1152,14 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     if (none) return
     place = to
     if (!w) return
-    if (phone()) { place = ''; w.location.replace(new URL(APP + '?at=' + encodeURIComponent(to), location.href)); return }
+    if (phone()) { place = ''; w.location.replace(new URL(APP + '&at=' + encodeURIComponent(to), location.href)); return }
     w.history.replaceState(null, '', to); w.dispatchEvent(new PopStateEvent('popstate'))
   }
   frame.addEventListener('load', () => {
     if (!frame.src) return
     // the app's own addresses (/inbox) are not files here: a frame the browser brings back at one starts from the app's page
     if (!inside()) { if (tries++ < 2) frame.contentWindow.location.replace(new URL(APP, location.href)); return }
+    tries = 0 // (it opened: the next reload has its two tries again)
     dress(); if (place) open(place)
   })
 
@@ -1246,8 +1248,11 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   }
 
   // --- the switch is there once the app is; it is fetched ahead when the demo is looked at on a computer
-  fetch(APP, { method: 'HEAD' }).then((r) => {
+  // (asked past the browser's own copy, and opened by its version: a reload of this page took the app inside it from that
+  // copy for ten minutes, so what was just published was not what opened)
+  fetch(APP, { method: 'HEAD', cache: 'no-cache' }).then((r) => {
     if (!r.ok) return
+    APP += '?v=' + encodeURIComponent(r.headers.get('etag') ?? r.headers.get('last-modified') ?? Date.now())
     sw.hidden = false
     sw.addEventListener('pointerenter', load); sw.addEventListener('focusin', load)
     if (matchMedia('(min-width: 700px)').matches && !navigator.connection?.saveData) setTimeout(load, 2500)
