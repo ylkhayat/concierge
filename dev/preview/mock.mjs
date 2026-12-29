@@ -4091,7 +4091,12 @@ const mock = http
           version: 'preview', // the preview's own build (vite.config.mjs), current: MOCK_UPDATE shows an update
           asked: false,
           log: [],
-          latest: { sha: 'preview', at: new Date(Date.now() - 36e5).toISOString(), n: 812 },
+          // (?mock=behind: a newer version is out)
+          latest: {
+            sha: /[?&]mock=behind\b/.test(req.headers.referer ?? '') ? 'bbbbbbbcccc' : 'preview',
+            at: new Date(Date.now() - 36e5).toISOString(),
+            n: 812,
+          },
           status: { phase: 'idle', text: '', busy: false }, // (MOCK_UPDATE=building shows one under way)
         })
       if (p === '/access')

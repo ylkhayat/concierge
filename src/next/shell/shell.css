@@ -295,8 +295,9 @@
   text-align: center;
   box-shadow: 0 0 0 2px var(--bg-rail);
 }
-/* on the strip the count hangs off the tile's top right corner, not on its fill or its glyph */
-.rail:not([data-side]) .nav-icon {
+/* on the strip the count hangs off the tile's top right corner, not on its fill or its glyph (the dot on you stays on
+   the disc) */
+.rail:not([data-side]) .nav-icon:has(> .nav-badge) {
   position: static;
 }
 .rail:not([data-side]) .nav-badge {

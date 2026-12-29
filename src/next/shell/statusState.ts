@@ -9,6 +9,6 @@ export const troubleOf = (p: { connected: boolean; stale: boolean }): Trouble | 
       ? { id: 'reload', word: 'Reload', says: 'A newer version is running: reload to use it', tone: 'accent' }
       : undefined
 
-/** What the dot on you is for, in a word or two: a machine that is down, else a version to take. */
+/** What the dot on you (and on Machines, in Settings) is for, in a word or two: a machine that is down, else a version to take. */
 export const meWord = (p: { down: number; behind: boolean }): string | undefined =>
   p.down === 1 ? 'Machine down' : p.down ? `${p.down} machines down` : p.behind ? 'Update' : undefined

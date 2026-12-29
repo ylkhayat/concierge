@@ -92,8 +92,7 @@ import { asItem, BottomBar, NavParts, Rail, type Place } from './shell/Rail.tsx'
 import { ShellBoot } from './shell/Boot.tsx'
 import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './shell/route.ts'
 import { useNotifier } from './shell/notify.ts'
-import { meWord } from './shell/statusState.ts'
-import { fixOf, StatusSlot, useUpdate } from './shell/Status.tsx'
+import { fixOf, meWordOf, StatusSlot, useUpdate } from './shell/Status.tsx'
 import { useArrangement, useMedia } from './shell/useArrangement.ts'
 import { usePaneFocus } from './work/paneFocus.ts'
 import { Work, WorkHome, type WorkList } from './shell/Work.tsx'
@@ -687,7 +686,7 @@ export function NextApp() {
     })),
   ]
   const update = useUpdate()
-  const onMe = meWord({ down: update.down.length, behind: update.behind && !update.busy })
+  const onMe = meWordOf(update)
   const { scope, several } = useScope()
   // You: who, then the three settings that are chosen in place (segmented rows: the menu stays open), then the ways out
   const youItems: MenuItem[] = [
@@ -747,7 +746,7 @@ export function NextApp() {
       id: `down:${name}`,
       label: `${name} is down`,
       icon: Server,
-      hint: 'It does not answer. Settings, Machines',
+      hint: 'It does not answer',
       onSelect: () => void openMachines(basic),
     })),
     { id: 'settings', label: 'Settings', icon: Settings2, keys: K.goSettings, onSelect: openSettings },
@@ -1195,6 +1194,7 @@ export function NextApp() {
         <Caught what="The bar" line>
           <BottomBar
             anchor={bar}
+            dot={onMe}
             places={main}
             on={moreOn ?? [...own].find((p) => p.on)}
             more={plain([

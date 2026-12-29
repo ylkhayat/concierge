@@ -13,7 +13,7 @@ import { useConnected } from '../../live.ts'
 import { refresh, useApi } from '../../query.ts'
 import { sha, VERSION } from '../../version.ts'
 import { NavParts } from './Rail.tsx'
-import { troubleOf, type Trouble } from './statusState.ts'
+import { meWord, troubleOf, type Trouble } from './statusState.ts'
 
 type UpdateView = {
   version?: string
@@ -69,6 +69,10 @@ export function useUpdate() {
     run: () => void act.run(),
   }
 }
+
+/** What the dot on you says; none: no dot. */
+export const meWordOf = (up: ReturnType<typeof useUpdate>) =>
+  meWord({ down: up.down.length, behind: up.behind && !up.busy })
 
 /** Pressing it: a reload; nothing helps offline but waiting. */
 export const fixOf = (t: Trouble) => (t.id === 'reload' ? takeNewer : undefined)

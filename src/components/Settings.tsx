@@ -59,8 +59,22 @@ import { Access, Update, JoinRequests, MachineKey, BackupKey, Machines, Tailnet 
 import { Appearance } from '../settings/Appearance.tsx'
 import { About, HowItWorks } from '../settings/About.tsx'
 import { HowItWorksNext } from '../settings/HowItWorksNext.tsx'
+import { meWordOf, useUpdate } from '../next/shell/Status.tsx'
 import { MachinesPage } from '../settings/MachinesPage.tsx'
 import '../settings/settings.css'
+
+/** On Machines' line: what the dot on you is for. */
+function MachinesWord() {
+  const word = meWordOf(useUpdate())
+  return (
+    word && (
+      <span className="ml-auto flex items-center gap-1.5 text-meta text-fg-3">
+        <span aria-hidden className="size-1.5 rounded-full bg-accent" />
+        {word}
+      </span>
+    )
+  )
+}
 export type { SettingsTab, SaveConfig } from '../settings/shared.ts'
 export { Agents, blocked, type AccountView, type ProvidersView } from '../settings/Accounts.tsx'
 export { Exec } from '../settings/Limits.tsx'
@@ -755,6 +769,7 @@ export function SettingsDialog({
                     >
                       <t.icon className={`size-4 shrink-0 ${tab === t.id ? 'text-accent-text' : 'text-fg-4'}`} />
                       {t.label}
+                      {t.id === 'machines' && <MachinesWord />}
                       {basic && keptOn.has(t.id) && (
                         <span className="ml-auto rounded-chip bg-accent-soft px-1.5 text-micro font-medium text-accent-text">
                           custom

@@ -187,12 +187,15 @@ export function BottomBar({
   places,
   more,
   on,
+  dot,
   anchor,
 }: {
   places: Place[]
   more: MenuItem[]
   /** the place open from More, if one is: More wears its icon and name */
   on?: { label: string; icon?: LucideIcon }
+  /** why More has the dot that is on you where there is a rail: what is in You is in More here */
+  dot?: string
   anchor: Ref<HTMLElement>
 }) {
   return (
@@ -205,14 +208,14 @@ export function BottomBar({
       <span>
         <Menu
           variant="ghost"
-          label={on ? `${on.label}, in More` : 'More'}
+          label={`${on ? `${on.label}, in More` : 'More'}${dot ? `. ${dot}` : ''}`}
           side="top"
           align="end"
           items={more}
           data-on={on ? '' : undefined}
           className="nav-item"
         >
-          <NavParts icon={on?.icon ?? Ellipsis} label={on?.label ?? 'More'} />
+          <NavParts icon={on?.icon ?? Ellipsis} label={on?.label ?? 'More'} dot={dot} />
         </Menu>
       </span>
     </nav>

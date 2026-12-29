@@ -125,8 +125,30 @@ export const SCREENS = [
   ['settings', 'settings-machines-to-know', '/inbox?settings=machines&mock=toknow', 'developer'],
   // a skill held before any run uses it, and one you picked that is gone: said in the Inbox's Skills section
   ['inbox', 'inbox-skill-news', '/inbox?mock=skillnews', 'developer', [{ there: 'li', says: 'is held' }]],
-  // a machine that does not answer: a dot on you, and why beside it where the rail has names
-  ['shell', 'rail-me-dot', '/inbox?mock=down', 'developer', [{ there: '.nav-why', says: 'Machine down' }]],
+  // a machine that does not answer, a newer version out: a dot on you, why beside it where the rail has names, and the
+  // way to put it right in the menu (in a narrow window, which has no rail, in More)
+  ['shell', 'rail-me-dot', '/inbox?mock=down', 'developer', [{ there: '.nav-why', says: 'Machine down' }], [2560]],
+  ['shell', 'rail-me-dot-update', '/inbox?mock=behind', 'developer', [{ there: '.nav-why', says: 'Update' }], [2560]],
+  [
+    'shell',
+    'rail-me-menu',
+    '/inbox?mock=down',
+    'developer',
+    [{ press: '.rail button[aria-label*="the theme"]' }, { there: '.menu-item', says: 'mini-server is down' }],
+  ],
+  [
+    'shell',
+    'rail-more-dot',
+    '/inbox?desktop=1&mock=down',
+    'developer',
+    [
+      { press: '.bottom-bar button', says: 'More' },
+      { there: '.menu-item', says: 'mini-server is down' },
+    ],
+    [390],
+  ],
+  // Settings says it on the line of Machines
+  ['settings', 'settings-machines-word', '/inbox?settings=machines&mock=down', 'developer'],
   // back after three hours: one line of what happened, each part the way to its list, closed with one press; and no
   // line when nothing did
   ['inbox', 'inbox-back', '/inbox?mock=inbox-back', 'developer'],
