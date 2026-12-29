@@ -1274,7 +1274,7 @@ export function NextApp() {
       {beside ? (
         <Toaster
           position="bottom-left"
-          offset={{ bottom: 48, left: 'calc(var(--shell-rail) + 12px)' }}
+          offset={{ bottom: 48, left: 'calc(var(--notice-in) + 12px)' }}
           style={{ '--width': '296px' } as React.CSSProperties}
           theme={theme}
           {...TOASTER}

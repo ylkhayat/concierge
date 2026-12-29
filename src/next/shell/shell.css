@@ -176,6 +176,10 @@
 .shell-body > [data-caught] {
   grid-area: dock;
 }
+/* where a notice starts from the left: past the rail, over the list, which scrolls clear of it */
+.shell {
+  --notice-in: var(--shell-rail);
+}
 /* Settings' own list of pages: as wide as the list column where the window has one */
 .shell-settings {
   --settings-nav: var(--nav-w);
@@ -785,6 +789,9 @@ dialog.cmdk[open] {
    the chat box), and its top row is the way back */
 .shell[data-settings][data-arr] {
   --shell-rail: 0px;
+  /* (Settings' list of pages does not scroll in a window it fits: a notice lay on its last rows. It stands past
+     that list, over the page, which scrolls) */
+  --notice-in: var(--nav-w);
   --dock-room: var(--s-8);
 }
 .shell[data-settings] > .rail,

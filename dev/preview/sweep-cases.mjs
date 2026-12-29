@@ -31,6 +31,10 @@ export const CASES = [
   'pressed.agents-graph-held 1440x608@1,703x600@1.05 advanced dark',
   // (a map scaled down to fit: the tour's bubble took the field's pixels for its room and lay on the review card beside it)
   'place.work-pane-board-replay-job-3Aacme-2Fapp-23104-3A1-0-acme-app-23104 1159x726@1 basic light',
+  // (a notice in Settings lay on the last rows of its list of pages, which does not scroll in a window it fits)
+  'pressed.inbox-setup-join-open 1699x603@1 basic light',
+  // (a notice in Settings lay on the last rows of its list of pages, which does not scroll in a window it fits)
+  'pressed.inbox-setup-join-open 1699x603@1 basic light',
 ]
 
 const oneOf = (what, all, name) => {
