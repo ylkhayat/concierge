@@ -189,7 +189,7 @@ export function conductorMock({ json, bodyOf, level }) {
     touch(c)
   }
   const auto = Number(process.env.CONDUCTOR_AUTO ?? 0)
-  if (auto) setInterval(() => store.forEach(tick), auto).unref()
+  if (auto) setInterval(() => store.forEach(tick), auto).unref?.()
 
   return async (p, req, res) => {
     if (!p.startsWith('/conductors')) return false

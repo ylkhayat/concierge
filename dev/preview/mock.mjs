@@ -15,7 +15,7 @@ import { plan, epics, big, setupMock } from './mock/plans.mjs'
 import { changeMock, changeDetailOf } from './mock/skillChange.mjs'
 import { setupSkills } from './mock/skills.mjs'
 import { analyseReviewPr, REVIEW_KEY, TESTED } from './mock/reviewPr.mjs'
-import { addBliroExec, analyseBliroExec, BLIRO_KEY } from './mock/bliroExec.mjs'
+import { addRunTask, analyseRunTask, RUN_TASK } from './mock/runTask.mjs'
 import { fixRef } from '../../server/skillChangeCheck.ts'
 import { addressOf, choicesOf, effectOf } from '../../server/frontDesk.ts'
 // a change across skills (MOCK_CHANGE=none: none yet; =drafting: drafting since the mock started)
@@ -108,10 +108,10 @@ const setsMock = healthMock.view.places
     d.testedNow = true
   }
 }
-// a landed skill like the owner's bliro-exec: Analyse on it makes a plan with the server's own functions
-addBliroExec(healthMock)
+// a landed skill, a command that ships tickets: Analyse on it makes a plan with the server's own functions
+addRunTask(healthMock)
 // MOCK_PLAN=ready: Analyse already ran on its own, its plan waits (the Inbox's line for it); =long: a plan of many steps
-if (['ready', 'long'].includes(process.env.MOCK_PLAN)) analyseBliroExec(healthMock)
+if (['ready', 'long'].includes(process.env.MOCK_PLAN)) analyseRunTask(healthMock)
 // and review-pr's: the projection, the plateau, the split read from its runs (mock/reviewPr.mjs)
 if (process.env.MOCK_PLAN === 'ready') analyseReviewPr(healthMock)
 // a source carries its link (the server's view does): its group's name is yours to give
@@ -834,18 +834,10 @@ const mockBackups = []
 // MOCK_DOCS=1: the screenshots of the public page (dev/docs/shots.mjs) say acme only: the fixtures drawn from the
 // owner's own skills are renamed on the way out, and the names the page sends back are mapped home on the way in
 const DOCS = [
-  ['a Bliro ticket', 'a ticket'],
-  ['Bliro exec', 'Run task'],
-  ['bliro-exec', 'run-task'],
-  ['bliro-skills', 'acme-ops'],
   ['ylkhayat-skills', 'acme-skills'],
   ['ylkhayat', 'acme'],
-  ['Bliro', 'Acme'],
-  ['bliro', 'acme'],
 ]
 const HOME = [
-  ['run-task', 'bliro-exec'],
-  ['acme-ops', 'bliro-skills'],
   ['acme-skills', 'ylkhayat-skills'],
   ['acme/skills', 'ylkhayat/skills'],
   ['acme%2Fskills', 'ylkhayat%2Fskills'],
@@ -1286,7 +1278,7 @@ const mock = http
             healthMock.view.analysing = healthMock.view.analysing.filter((k) => k !== b.key)
             delete healthMock.view.analysingSince[b.key]
             if (d) delete d.analysing
-            if (b.key === BLIRO_KEY && process.env.MOCK_ANALYSE !== 'fail') analyseBliroExec(healthMock)
+            if (b.key === RUN_TASK && process.env.MOCK_ANALYSE !== 'fail') analyseRunTask(healthMock)
             if (b.key === REVIEW_KEY && process.env.MOCK_ANALYSE !== 'fail') analyseReviewPr(healthMock)
             if (process.env.MOCK_ANALYSE === 'fail') {
               healthMock.view.failed = { ...healthMock.view.failed, [b.key]: 'The model gave no edits: try again' }
@@ -4326,13 +4318,13 @@ const mock = http
                 by: 'inferred',
                 kept: [
                   'ai-ethics',
-                  'bliro-exec',
+                  'run-task',
                   'commit-with-stack',
                   'linear-comment',
                   'review-exchange',
                   'ship-tickets',
                 ],
-                loaded: ['bliro-exec', 'commit-with-stack'],
+                loaded: ['run-task', 'commit-with-stack'],
                 dropped: 122,
                 saves: 3960,
                 asks: [{ skill: 'dataviz', count: 2 }],
@@ -4438,7 +4430,7 @@ setInterval(
       else if (Date.now() - asked > IDLE_MS) process.exit(0)
     }),
   IDLE_MS / 30,
-).unref()
+).unref?.()
 
 // ── The front desk, as the chat box sees it (dev/overhaul/front-desk.md): GET /frontdesk, POST /frontdesk, POST /frontdesk/:id ──
 // MOCK_DESK: how many agents are at work (default 4; 0: none; off: the routes answer 404, as an older server does). A page
@@ -4676,7 +4668,7 @@ function runningNow(req) {
           machine: 'windows',
         }),
       ],
-      slots: [1, 2, 3, 4].map((n) => slot('windows', 'bliro/app', n)),
+      slots: [1, 2, 3, 4].map((n) => slot('windows', 'acme/app', n)),
       jobs: {
         on: 'windows',
         hosts: [

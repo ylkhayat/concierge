@@ -105,6 +105,7 @@ nav .links a:hover { color: var(--fg1); }
 @media (max-width: 640px) { nav .links a.hide-sm { display: none; } }
 
 .btn { display: inline-flex; align-items: center; gap: 8px; border-radius: 10px; padding: 9px 16px; font-size: 13px; font-weight: 500; transition: transform .2s var(--ease), background .2s, box-shadow .2s; }
+.btn[hidden] { display: none; }
 .btn:active { transform: scale(.97); }
 .btn-primary { background: var(--accent); color: var(--on-accent); box-shadow: 0 6px 20px -6px var(--glow), inset 0 1px 0 oklch(1 0 0 / 0.18); }
 .btn-primary:hover { transform: translateY(-1px); }
@@ -670,6 +671,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     <div class="cta">
       <span class="star"><a class="btn btn-primary" href="#install">Get started
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></span>
+      <a class="btn btn-quiet" id="full-demo" href="demo/" hidden>Try the full app</a>
       <a class="btn btn-quiet" href="https://github.com/ylkhayat/concierge">View the code</a>
     </div>
 
@@ -846,6 +848,8 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
   document.querySelectorAll('.theme button').forEach((b) => b.addEventListener('click', () => { if (!pr) paint() }))
   }
 
+// the whole app on made-up data (demo/), offered where it is published: the Pages workflow makes it
+fetch('demo/app/index.html', { method: 'HEAD' }).then((r) => { document.getElementById('full-demo').hidden = !r.ok }, () => {})
 // the demo: one state behind every view, and one chat box under all of them. The story is typed into the box by itself
 // (plan, ship, answer, ask, see it, a skill), one thing moving at a time, until you touch it; then the box and every control are yours
 ;(() => {

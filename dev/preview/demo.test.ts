@@ -3,7 +3,7 @@
 // loaded with none of Node's globals, as a page has it.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -25,11 +25,17 @@ test('the demo builds, and its mock answers the page with no server and no Node'
       preserveEntrySignatures: 'strict',
     }
     await build(merged)
+    // it is public: no one's home folder is in it
+    for (const f of readdirSync(out, { recursive: true, encoding: 'utf8' }))
+      if (/\.m?js$/.test(f))
+        assert.doesNotMatch(readFileSync(join(out, f), 'utf8'), /\/(Users|home)\/(?!me\b)[a-z]+\/\.claude/, f)
     writeFileSync(
       join(out, 'page.mjs'),
       `const { exit, stdout } = process, { Buffer } = globalThis
       await (await fetch('data:,')).text() // Node's own fetch takes Buffer as it loads: before it goes
       delete globalThis.Buffer
+      // a page's timers are numbers: they have no unref (the demo stopped at one as it loaded)
+      for (const t of ['setTimeout', 'setInterval']) { const was = globalThis[t]; globalThis[t] = (...a) => +was(...a) }
       globalThis.location = new URL('http://demo.test/inbox')
       globalThis.localStorage = { setItem() {}, getItem: () => null }
       await import('./boot.mjs')

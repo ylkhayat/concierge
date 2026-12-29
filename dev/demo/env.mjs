@@ -1,6 +1,13 @@
 // First import of the demo: the mock (dev/preview/mock.mjs) reads process.env as it loads, and there is no process in a browser.
 globalThis.process = {
-  env: { NODE_ENV: 'production', MOCK_LIST: '12', MOCK_MS: '120', MOCK_REPLY_MS: '1400' },
+  env: {
+    NODE_ENV: 'production',
+    MOCK_LIST: '12',
+    MOCK_MS: '120',
+    MOCK_REPLY_MS: '1400',
+    MOCK_READS: '1',
+    MOCK_DOCS: '1',
+  },
   argv: [],
   on() {},
   cwd: () => '/',

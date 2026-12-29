@@ -380,7 +380,7 @@ export const sys3 = [
   },
   {
     id: 'api',
-    name: 'Bliro Backend API',
+    name: 'Acme Backend API',
     kind: 'service',
     paths: ['services/backend'],
     summary: 'The API the apps call.',

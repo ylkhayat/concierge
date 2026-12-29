@@ -11,7 +11,41 @@ export const words =
   'the agent read the diff and checked how billing handles a paused seat before it changes the proration path'.split(
     ' ',
   )
-export const say = (i, n) => Array.from({ length: n }, (_, j) => words[(i * 7 + j) % words.length]).join(' ')
+// MOCK_READS=1 (the public demo): sentences a person would write, by how many words are asked for. The checks keep the
+// words above: they have every length, in one place
+const READS = {
+  path: ['seats', 'billing', 'invoices', 'members', 'plans', 'emails', 'cycles'],
+  short: ['Pausing a seat', 'The invoice total', 'What the admin sees', 'Rounding', 'Two pauses in a cycle'],
+  title: [
+    'keep a paused seat off the next invoice',
+    'show who paused a seat, and since when',
+    'charge only the days a seat was in use',
+    'send one email when a whole team is paused',
+    'resume a seat on the day its member is back',
+    'round the invoice once, at the end',
+    'let an admin pause ten seats at a time',
+    'stop the reminder emails while a seat is paused',
+    'count two pauses in one billing cycle',
+    'move a paused seat to another plan',
+    'explain the credit on the invoice page',
+    'log each pause for the monthly report',
+    'warn before the last active seat is paused',
+  ],
+  long: [
+    'The days after the first pause were billed as if nothing had been paused, so the invoice was three days too high for every team with a long leave',
+    'The total is now worked out once for the whole cycle. Both callers use the same helper, and the rounding stays where it was',
+    'The badge reads the date the seat was paused and says it in the time zone of the admin who looks at it, not of the server',
+  ],
+}
+// (28: the one title that is long, for the checks)
+const reads = (i, n) => {
+  const from = n < 2 ? READS.path : n < 5 ? READS.short : n < 24 || n === 28 ? READS.title : READS.long
+  return from[i % from.length]
+}
+export const say = (i, n) =>
+  process.env.MOCK_READS
+    ? reads(i, n)
+    : Array.from({ length: n }, (_, j) => words[(i * 7 + j) % words.length]).join(' ')
 export const feedOf = (seed) =>
   Array.from({ length: FEED }, (_, i) => {
     const at = new Date(now - (FEED - i) * 20e3).toISOString()
@@ -20,7 +54,7 @@ export const feedOf = (seed) =>
       return {
         at,
         kind: 'result',
-        text: `## Done\n\n- ${say(i, 9)}\n- ${say(i + 1, 11)}\n\n\`\`\`ts\nconst x = ${i}\n\`\`\``,
+        text: `## Done\n\n- ${say(i, 9)}\n- ${say(i + 1, 11)}\n\n\`\`\`ts\n${process.env.MOCK_READS ? 'expect(prorate(seat, cycle)).toBe(14)' : `const x = ${i}`}\n\`\`\``,
         costUsd: i / 100,
       }
     if (i % 5 === 0)

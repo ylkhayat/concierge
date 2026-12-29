@@ -88,6 +88,19 @@ globalThis.fetch = async (input, init) => {
   })
 }
 
+// a picture's address is asked by the browser itself, not by fetch: it is answered here too, and shown from memory
+if (globalThis.HTMLImageElement) {
+  const plain = Element.prototype.setAttribute
+  HTMLImageElement.prototype.setAttribute = function (name, value) {
+    if (name !== 'src' || !API.test(new URL(value, location.href).pathname)) return plain.call(this, name, value)
+    const asked = (this.demoSrc = String(value))
+    globalThis
+      .fetch(asked)
+      .then((r) => (r.ok ? r.blob() : undefined))
+      .then((b) => b && this.demoSrc === asked && plain.call(this, 'src', URL.createObjectURL(b)))
+  }
+}
+
 class DemoEventSource extends EventTarget {
   static CONNECTING = 0
   static OPEN = 1

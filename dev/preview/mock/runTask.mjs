@@ -1,4 +1,4 @@
-// A landed skill like the owner's bliro-exec (a command of ylkhayat/bliro-skills, 540 runs, $746 a month): its change
+// A landed skill that costs a lot (a command that ships tickets, 540 runs, $746 a month): its change
 // landed as v2, four findings still open, most of its cost Concierge's own start prompt. Analyse on it makes a plan with
 // the server's own functions (skillAnalyse.ts levers, skillPlan.ts), so the preview shows what the page would.
 import { applyHunks, guardHunks, tokensOf } from '../../../server/skillHealth.ts'
@@ -6,16 +6,16 @@ import { scoreAfter, scoreSkill } from '../../../server/skillScore.ts'
 import { analysisOf, hunksOf, leversOf, summaryOf } from '../../../server/skillAnalyse.ts'
 import { planOf } from '../../../server/skillPlan.ts'
 
-export const BLIRO_KEY = 'bliro-skills/bliro-exec'
+export const RUN_TASK = 'acme-ops/run-task'
 const apply = (t, hs) => applyHunks(t, hs).text
 
 // the command's text: 220 lines, a worktree of its own at :95, helpers for every file at :62, Claude Code's words at 204-220
 const lines = [
   '---',
-  'name: bliro-exec',
-  'description: Ships a Bliro ticket end to end: plan, build, test, open the pull request.',
+  'name: run-task',
+  'description: Ships a ticket end to end: plan, build, test, open the pull request.',
   '---',
-  '# Bliro exec',
+  '# Run task',
   '',
 ]
 const para = (topic, n) =>
@@ -49,7 +49,7 @@ for (let i = 204; i <= 220; i++)
       : `Use Claude Code's Task tool for step ${i - 204}; Claude reads the result and goes on.`,
   )
 const TEXT = lines.join('\n')
-const doc = { name: 'bliro-exec', source: 'bliro-skills', files: [{ path: 'SKILL.md', text: TEXT }] }
+const doc = { name: 'run-task', source: 'acme-ops', files: [{ path: 'SKILL.md', text: TEXT }] }
 
 const ruleHunk = (id, rule, start, nw, why) => ({
   id,
@@ -151,27 +151,27 @@ const profile = {
 }
 const commit = {
   sha: '7d41c2e9a0',
-  branch: 'concierge/skill-bliro-exec-202612190930',
+  branch: 'concierge/skill-run-task-202612190930',
   base: 'main',
-  pr: 'https://github.com/ylkhayat/bliro-skills/pull/12',
-  repo: 'ylkhayat/bliro-skills',
+  pr: 'https://github.com/acme/acme-ops/pull/12',
+  repo: 'acme/acme-ops',
 }
 const at = (d) => new Date(Date.now() - d * 864e5).toISOString()
 
-export function addBliroExec(m) {
+export function addRunTask(m) {
   m.view.places.push({
-    key: 'bliro-skills',
+    key: 'acme-ops',
     kind: 'source',
-    label: 'ylkhayat/bliro-skills',
+    label: 'acme/acme-ops',
     owned: true,
-    url: 'https://github.com/ylkhayat/bliro-skills',
+    url: 'https://github.com/acme/acme-ops',
     named: false,
     commit: '7d41c2e',
   })
   m.view.skills.push({
-    key: BLIRO_KEY,
-    name: 'bliro-exec',
-    place: 'bliro-skills',
+    key: RUN_TASK,
+    name: 'run-task',
+    place: 'acme-ops',
     command: true,
     tokens,
     counts: { high: 1, medium: 2, low: 1 },
@@ -191,10 +191,10 @@ export function addBliroExec(m) {
     removed: false,
   })
   const v1 = { lean: 21, room: 70, calm: 74, focus: 55, sound: 100, fit: 60 }
-  m.details[BLIRO_KEY] = {
-    key: BLIRO_KEY,
-    name: 'bliro-exec',
-    place: 'bliro-skills',
+  m.details[RUN_TASK] = {
+    key: RUN_TASK,
+    name: 'run-task',
+    place: 'acme-ops',
     owned: true,
     tokens,
     hash: 'b1e0e7ec0002',
@@ -242,9 +242,9 @@ export function addBliroExec(m) {
     files: [],
     findings: findings.map(view),
     proposal: {
-      key: BLIRO_KEY,
-      name: 'bliro-exec',
-      place: 'bliro-skills',
+      key: RUN_TASK,
+      name: 'run-task',
+      place: 'acme-ops',
       owned: true,
       base: {},
       hunks: Array.from({ length: 6 }, (_, i) => ({
@@ -272,10 +272,10 @@ export function addBliroExec(m) {
     landed: { n: 2, commit, fixed: [] },
     analyse: { ok: true },
     settle: {
-      name: 'bliro-exec',
-      source: 'bliro-skills',
-      label: 'ylkhayat/bliro-skills',
-      at: '~/.claude/commands/bliro-exec.md',
+      name: 'run-task',
+      source: 'acme-ops',
+      label: 'acme/acme-ops',
+      at: '~/.claude/commands/run-task.md',
       fate: 'linked',
       when: at(5),
     },
@@ -284,11 +284,11 @@ export function addBliroExec(m) {
 }
 
 /** Analyse on it, as the server would: the model's proposals (a stand-in), priced and planned by the server's own code. */
-export function analyseBliroExec(m) {
-  const d = m.details[BLIRO_KEY]
+export function analyseRunTask(m) {
+  const d = m.details[RUN_TASK]
   const out = {
     summary:
-      "Most of a run's money is the start prompt Concierge gives every bliro-exec run, not this text. In the text, the release checklist and the planning recipe load on every call and are read in a few runs.",
+      "Most of a run's money is the start prompt Concierge gives every run-task run, not this text. In the text, the release checklist and the planning recipe load on every call and are read in a few runs.",
     proposals: [
       {
         title: 'Move the release checklist into a reference read when releasing',
@@ -389,9 +389,9 @@ export function analyseBliroExec(m) {
   }
   const after = scoreAfter(doc, findings, all, apply)
   d.proposal = {
-    key: BLIRO_KEY,
-    name: 'bliro-exec',
-    place: 'bliro-skills',
+    key: RUN_TASK,
+    name: 'run-task',
+    place: 'acme-ops',
     owned: true,
     base: { 'SKILL.md': 'b1e0' },
     hunks: all,
@@ -411,7 +411,7 @@ export function analyseBliroExec(m) {
     diff: [],
   }
   d.files = [{ path: 'SKILL.md', before: TEXT, after: apply(TEXT, all) }]
-  const row = m.view.skills.find((r) => r.key === BLIRO_KEY)
+  const row = m.view.skills.find((r) => r.key === RUN_TASK)
   row.proposal = {
     status: 'pending',
     origin: 'model',

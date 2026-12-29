@@ -266,7 +266,7 @@ export const inboxLate = (mode) =>
   /late$/.test(mode ?? '') &&
   new Promise((go) => {
     held.set(mode, [...(held.get(mode) ?? []), go])
-    setTimeout(go, 20_000).unref()
+    setTimeout(go, 20_000).unref?.()
   })
 /** Which of the lists above a request's page is on; none: the pages' own. */
 export const inboxMode = (req) => /[?&]mock=(inbox(?:-\w+)?)\b/.exec(req.headers.referer ?? '')?.[1]
