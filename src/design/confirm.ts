@@ -12,6 +12,10 @@ const clock: Timers = {
 export const ARM_MS = 3000 // how long it stays armed (the wash drains for as long: recipes.css arm-drain)
 export const DOUBLE_MS = 300 // a second press sooner than this is the same gesture
 
+/** A key held down: a browser clicks a focused button again for each repeat of Enter, so a long press would arm it and
+ *  then answer it. The button refuses the repeats (Button.tsx): one press of a key is one click. */
+export const isHeldEnter = (e: { key: string; repeat: boolean }) => e.repeat && e.key === 'Enter'
+
 export function armMachine(emit: (armed: boolean) => void, ms = ARM_MS, timers: Timers = clock) {
   let armed = false,
     since = 0,

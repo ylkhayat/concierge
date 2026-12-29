@@ -21,6 +21,7 @@ import { Check, type LucideIcon } from 'lucide-react'
 import { ArmBar, ArmLabel, armedCls } from '../arm.tsx'
 import { useAct, type Act } from '../act.ts'
 import { GIVES, GIVES_WORDS, isLong, wordsOf } from './layout/give.ts'
+import { isHeldEnter } from './confirm.ts'
 import { Spinner } from './Spinner.tsx'
 import { Swap } from './Swap.tsx'
 import { Tip } from './Tip.tsx'
@@ -174,6 +175,7 @@ function Any({
   className = '',
   children: words,
   onClick,
+  onKeyDown,
   type = 'button',
   ...rest
 }: Loose) {
@@ -227,6 +229,10 @@ function Any({
         }
         if (onClick) onClick(e)
         else void act?.run()
+      }}
+      onKeyDown={(e) => {
+        if (isHeldEnter(e)) e.preventDefault()
+        onKeyDown?.(e)
       }}
       className={`${variant === 'bare' ? '' : (PART[variant] ?? `${LOOK[variant as keyof typeof LOOK]} ${SIZE[size]} ${alone ? 'btn-icon' : ''} inline-flex max-w-full items-center justify-center gap-1.5 ${long ? GIVES : full !== undefined ? 'in-data-wrap:shrink-0' : ''}`)} ${tone === 'danger' ? 'btn-danger' : ''} ${placed ? '' : 'relative'} ${armed ? armedCls : ''} ${b ? 'cursor-default' : ''} ${className}`}
     >

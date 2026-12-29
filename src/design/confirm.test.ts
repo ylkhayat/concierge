@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { ARM_MS, armMachine } from './confirm.ts'
+import { ARM_MS, armMachine, isHeldEnter } from './confirm.ts'
 
 const fake = () => {
   let now = 0
@@ -69,4 +70,27 @@ test('armed from the keyboard it waits until pressed again or left', () => {
   assert.equal(m.press(true), false)
   c.pass(1000)
   assert.equal(m.press(true), true)
+})
+
+test('Enter held down on a focused button presses it once: what is asked twice is never answered by the repeat', () => {
+  const t = { now: 0, set: () => 0, clear: () => {} }
+  const m = armMachine(() => {}, ARM_MS, { ...t, now: () => t.now })
+  // as a browser does: every keydown of Enter is a click, unless the keydown is refused
+  const went = Array.from({ length: 40 }, (_, i) => ({ key: 'Enter', repeat: i > 0, at: i * 50 }))
+    .filter((e) => !isHeldEnter(e))
+    .filter((e) => {
+      t.now = e.at
+      return m.press(true)
+    })
+  assert.equal(went.length, 0)
+  assert.equal(m.armed(), true)
+  t.now = 3000
+  assert.equal(isHeldEnter({ key: 'Enter', repeat: false }), false)
+  assert.equal(m.press(true), true) // (let go, and pressed again)
+  assert.equal(isHeldEnter({ key: 'ArrowDown', repeat: true }), false)
+  // the one button there is refuses it, so the rows', the kit's Confirm and Publish all do
+  assert.match(
+    readFileSync(new URL('./Button.tsx', import.meta.url), 'utf8'),
+    /isHeldEnter\(e\)\) e\.preventDefault\(\)/,
+  )
 })
