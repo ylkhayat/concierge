@@ -18,10 +18,10 @@ import { awayHere } from './scopeView.ts'
 import { prsHub } from './stream.ts'
 import { conditionOf } from '../../shared/setup.ts'
 import { app } from './works.ts'
-import { execBoard, execHub, hearRuns, runningRuns, silent } from './ticketBoard.ts'
+import { execBoard, execHub, hearRuns, runningRuns, silent, ticketViews } from './ticketBoard.ts'
 import { entriesOf } from '../../shared/inbox.ts'
 import { noticesKept } from '../notices.ts'
-import { backIn } from '../snooze.ts'
+import { backIn, wokenBy } from '../snooze.ts'
 import { save, state, type ExecRun, type Job } from '../store.ts'
 
 export const signals = signalsPush((self) => {
@@ -108,17 +108,19 @@ export const noticesFor = (self: boolean) => {
   const away = self ? awayHere() : undefined
   return notices.list().filter((n) => !n.repo || !away?.has(n.repo))
 }
-/** Work you set aside comes back when its run failed or stopped responding: nothing else would show it. */
+/** Work you set aside or snoozed comes back when its run failed or stopped responding: nothing else would show it. */
 function comeBack(keys: string[]) {
-  if (!state.aside?.length || !fleet.mayWrite()) return
+  if ((!state.aside?.length && !state.snoozed) || !fleet.mayWrite()) return
   const all = keys.flatMap((k) => {
     const p = k.startsWith('pr:') ? state.prs[k.slice(3)] : undefined
-    const run = p ? undefined : execHub.tickets().find((t) => `ticket:${t.id}` === k)?.stack
+    const run = p ? undefined : ticketViews().find((t) => `ticket:${t.id}` === k)?.stack
     return [k, ...(p?.stack?.length ? [`stack:${p.repo}#${p.stack[0].number}`] : []), ...(run ? [`stack:ticket:${run.key}`] : [])] // prettier-ignore
   })
-  const left = backIn(state.aside, all)
-  if (left === state.aside) return
+  const left = backIn(state.aside, all),
+    asleep = wokenBy(state.snoozed, all)
+  if (left === state.aside && asleep === state.snoozed) return
   state.aside = left
+  state.snoozed = asleep
   save()
   bus.emit('change')
   bus.emit('exec')
@@ -160,7 +162,13 @@ export function startSignals() {
     if (paths.some((p) => p === '/running' || p === '/frontdesk')) refresh()
   })
   bus.on('silent', refresh) // a run stopped saying anything, or spoke again
-  bus.on('silent', () => comeBack([...silent.keys()].flatMap(workOfRun)))
+  // (only what went silent now: one you put away as it is stays there when another run goes silent)
+  let quiet = new Set<string>()
+  bus.on('silent', () => {
+    const now = new Map([...silent].map(([key, s]) => [`${key} ${s.since}`, key]))
+    comeBack([...now].filter(([k]) => !quiet.has(k)).flatMap(([, key]) => workOfRun(key)))
+    quiet = new Set(now.keys())
+  })
   bus.on('finished', (id: string, job: Job) => {
     if (broke(job.state)) comeBack([`pr:${id}`])
   })

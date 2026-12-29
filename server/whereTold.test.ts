@@ -226,3 +226,25 @@ test('a run that failed on a ticket in review is under Failing; one whose pull r
   assert.notEqual(row('ticket:AB-5')?.[0], 'Failing')
   assert.deepEqual((await unseen()).found, [])
 })
+
+test('snoozed work is back too when its run fails; a run gone silent brings back its own work only, once', () => {
+  const at = '2026-01-10T12:00:00Z',
+    until = '2099-01-01T00:00:00Z'
+  state.snoozed = { 'pr:o/r#1': { at, until }, 'stack:o/r#6': { at, until }, 'ticket:AB-1': { at, until } }
+  bus.emit('finished', 'o/r#1', { kind: 'reply', state: 'failed' })
+  bus.emit('exec-finished', state.execs.s6)
+  assert.deepEqual(Object.keys(state.snoozed), ['ticket:AB-1'])
+  delete state.snoozed
+  const quiet = (key: string) => {
+    silent.set(key, { key, since: at })
+    bus.emit('silent')
+  }
+  state.aside = ['pr:o/r#1', 'pr:o/r#2']
+  quiet('o/r#1')
+  assert.deepEqual(state.aside, ['pr:o/r#2'])
+  state.aside = ['pr:o/r#1', 'pr:o/r#2'] // (you put it aside again, silent as it is)
+  quiet('o/r#3')
+  assert.deepEqual(state.aside, ['pr:o/r#1', 'pr:o/r#2'])
+  silent.clear()
+  delete state.aside
+})
