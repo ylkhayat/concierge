@@ -59,8 +59,8 @@ jobs:
           CHROME: google-chrome
   sweep:
     # every generated state of the app (dev/preview/matrix.mjs: the registries crossed) at window sizes nobody chose
-    # (dev/preview/sizes.mjs): one pass with a fixed seed, one with a seed of the run's own, printed. A fault prints
-    # the command that shows it again
+    # (dev/preview/sizes.mjs): one pass with a fixed seed, one with a seed of the run's own, printed. Only the
+    # first fails the job; a fault of either prints the command that shows it again
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

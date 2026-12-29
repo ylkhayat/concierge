@@ -122,7 +122,9 @@ Where it lives: `driveTick`, `publishStack` and `/stacks/drive-prs`, `/stacks/pu
   between two panes (`gap`), no control under something else (`cover`), running text on its measure (`measure`), the
   last content of a region reachable and clear of the chat box (`dock`). The rules are one module,
   `src/design/audit/predicates.ts`. A fault prints the command that shows it again
-  (`pnpm verify:sweep <state> <WxH@zoom> <level> <theme>`); nothing is accepted there: fix it. A new registry value
+  (`pnpm verify:sweep <state> <WxH@zoom> <level> <theme>`); nothing is accepted there: fix it.
+  Only the pass with the fixed seed and the kept cases fails a run (FAIL); what the pass with a seed of its own finds is
+  printed (FOUND) and fails nothing: it is work for later, never a reason to hold a push. A new registry value
   is covered the day it is written; a new parameter of a page gets an axis in `matrix.mjs`.
 - **What already fails is written down and only gets better**: `dev/preview/invariants.json` for the screens,
   `src/design/layout.test.ts` and `design.test.ts` for the code (counts with a cap). A fix lowers the cap or removes

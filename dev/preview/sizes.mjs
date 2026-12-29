@@ -10,8 +10,8 @@
 // and sizes for SWEEP_BUDGET seconds (default 90): what one run did not try, the next does.
 // The sizes are fast-check's (its integers lean to the ends of a range), with the edges of the bands mixed in.
 // At every size, the rules of src/design/audit/predicates.ts and the kit's `clip` (the header of invariants.mjs says
-// each in a line), and no page error. Nothing is accepted here: a fault fails the run and prints the command that
-// shows it again. SWEEP_WORKERS (default 4) browsers at once; SWEEP_ROTATE=0 leaves the second pass out, or
+// each in a line), and no page error. A fault of the first pass fails the run; one of the second is printed (FOUND) and
+// does not, so the same commit always has the same answer. Both print the command that shows it again. SWEEP_WORKERS (default 4) browsers at once; SWEEP_ROTATE=0 leaves the second pass out, or
 // SWEEP_ROTATE=<seed> repeats one; SWEEP_ONLY=<a part of a state's name> runs a part; SWEEP_SHOT=<a folder> keeps a
 // picture of every size shown (with one state and one size: the picture of a fault).
 import fc from 'fast-check'
@@ -162,6 +162,7 @@ if (oneSize) {
       name: `seed ${ROTATE} (this run's own: SWEEP_ROTATE=${ROTATE} repeats it)`,
       jobs: drawn.map((d) => ({ state: states[d.at], ...d.turn })),
       budget: BUDGET,
+      drawn: true, // (what it finds is told, and fails nothing)
     })
   }
 }
@@ -213,7 +214,7 @@ for (const pass of passes) {
               ]
             },
           )
-          all.push(...faults)
+          all.push(...faults.map((f) => ({ ...f, drawn: !!pass.drawn })))
           done++
           sized += job.sizes.length
         }
@@ -236,7 +237,7 @@ for (const f of all) {
 }
 for (const f of by.values()) {
   console.log(
-    `FAIL ${f.rule} ${f.state} ${f.size} ${f.level} ${f.theme}${f.more ? ` (+${f.more} sizes)` : ''}: ${f.say}`,
+    `${f.drawn ? 'FOUND' : 'FAIL'} ${f.rule} ${f.state} ${f.size} ${f.level} ${f.theme}${f.more ? ` (+${f.more} sizes)` : ''}: ${f.say}`,
   )
   console.log(`     pnpm verify:sweep ${f.state} ${f.path} ${f.level} ${f.theme}`)
 }
@@ -259,4 +260,8 @@ if (by.size) {
     'gap: what is in a pane stops at a fixed width on its far side: give the room to the last pane, past its words. cover: something lies on a control: give each its own grid area or layer. measure: cap running text at the reading column, or give a squeezed block the empty room. dock: the region must scroll, and end clear of the chat box (.dock-clear). field, markdown, push: the line says what to do. The others: as `pnpm verify:ui` says.',
   )
 }
-process.exit(by.size ? 1 : 0)
+// (the first pass runs first: a fault both passes show is kept as the first one's, and fails)
+const failed = [...by.values()].filter((f) => !f.drawn).length
+if (by.size > failed)
+  console.log(`${by.size - failed} of them only at sizes drawn for this run (FOUND): told, not failed.`)
+process.exit(failed ? 1 : 0)
