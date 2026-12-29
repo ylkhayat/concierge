@@ -140,7 +140,7 @@ h1 em { font-style: normal; background: linear-gradient(100deg, oklch(0.6 0.2 29
 .stage { position: relative; margin: 48px auto 0; max-width: 1040px; perspective: 1800px; }
 .app { border-radius: 16px; background: var(--bg); box-shadow: var(--e3), 0 40px 120px -40px var(--glow); overflow: hidden; display: grid; grid-template-columns: 56px 280px 1fr; height: 520px; transform: rotateX(8deg) scale(.98); transform-origin: 50% 0; transition: transform 1.2s var(--ease); font-size: 12.5px; text-align: left; }
 .app.in { transform: none; }
-@media (max-width: 860px) { .app { grid-template-columns: 48px 1fr; height: auto; } .app .list { display: none; }  }
+@media (max-width: 860px) { .app { grid-template-columns: 48px 1fr; height: auto; }   }
 @media (max-width: 480px) { .app { grid-template-columns: 1fr; } .app .rail { display: none; } .stage { margin-top: 40px; } }
 /* the three vitals of a PR or ticket: quiet cards that name themselves, a line of what is going on, a hairline of
    progress, a faint tint of their colour drifting across (the app's own, src/design/recipes.css) */
@@ -168,8 +168,6 @@ h1 em { font-style: normal; background: linear-gradient(100deg, oklch(0.6 0.2 29
 .rail i.on { background: var(--s1); color: var(--accent-text); box-shadow: var(--e1); }
 .rail i svg { width: 16px; height: 16px; }
 
-.list { border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
-.list h4 { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg4); font-weight: 600; padding: 6px 8px; }
 .row { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border-radius: 10px; }
 .row.on { background: var(--s1); box-shadow: var(--e1); }
 
@@ -514,10 +512,18 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 
 /* the demo's frame: the tour, and behind the switch the app itself. The frame is the tour's size and opens to the app's;
    its height is one, so the page under it never moves. The page's grain stays off it */
-.demo { --wide: min(1360px, 100vw - 48px); --slim: min(1080px, 100vw - 48px); position: relative; z-index: 3; width: var(--slim); margin: 44px 0 0 50%; transform: translateX(-50%);
-  padding: 14px; border-radius: 28px; text-align: left; overflow: visible; scroll-margin-top: 72px; transition: --h 600ms ease, width .6s cubic-bezier(.6, 0, .2, 1); }
-.demo[data-mode="app"] { --h: 276 !important; width: var(--wide); }
-.demo-top { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 0 12px 10px; }
+/* (the bar and the panes move by script: "one view gives way to the other") */
+.demo { --wide: min(1360px, 100vw - 48px); --slim: min(1080px, 100vw - 48px); position: relative; z-index: 3; width: var(--wide); margin: 44px 0 0 50%; transform: translateX(-50%);
+  padding: 14px; border-radius: 0; text-align: left; overflow: visible; background: none; box-shadow: none; scroll-margin-top: 72px; transition: --h 600ms ease; }
+.demo[data-mode="app"] { --h: 276 !important; transition: none; }
+/* its two frames, one at a time: they cross as one view gives way to the other (no width is animated) */
+.skin { position: absolute; inset: 0 auto 0 50%; margin-left: calc(var(--size) / -2); width: var(--size); border-radius: 28px; opacity: 0; box-shadow: var(--e3); transition: transform .8s cubic-bezier(.16, 1, .3, 1), opacity .45s;
+  background: radial-gradient(90% 70% at 15% 0%, oklch(0.62 0.2 var(--h) / .22), transparent 60%), radial-gradient(70% 60% at 100% 100%, oklch(0.62 0.2 var(--h) / .12), transparent 70%), var(--s1); }
+.skin.slim { --size: var(--slim); } .skin.wide { --size: var(--wide); transform: scaleX(.96); }
+.demo[data-mode="tour"] .skin.slim, .demo[data-mode="app"] .skin.wide { opacity: 1; transform: none; } .demo[data-mode="app"] .skin.slim { transform: scaleX(1.04); }
+/* the tour keeps its own colours whatever the frame shows */
+.tour { --accent: oklch(0.6 0.19 var(--h)); --accent-text: oklch(0.52 0.17 var(--h)); --accent-soft: oklch(0.6 0.19 var(--h) / 0.12); --on-accent: oklch(0.99 0 0); --glow: oklch(0.6 0.19 var(--h) / 0.35); }
+.demo-top { position: relative; width: calc(var(--slim) - 28px); margin: 0 auto; display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 0 12px 10px; }
 .demo-top p { flex: 1; font-size: 13.5px; color: var(--fg2); } .demo-top b { font-weight: 600; color: var(--fg1); }
 .demo-top .btn { border: 0; font-family: inherit; cursor: pointer; white-space: nowrap; }
 .demo-switch { width: 220px; flex: none; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 13px; }
@@ -526,6 +532,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 .demo[data-mode="app"] .demo-switch .mpill { transform: translateX(100%); }
 .demo-switch button { font-size: 13.5px; padding: 6px 10px; border-radius: 10px; } .demo-switch button[aria-pressed="true"] { color: var(--on-accent); }
 .demo-switch button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.demo[data-mode="app"] .demo-top { width: auto; }
 .demo-stage { position: relative; height: clamp(600px, 100vh - 166px, 780px); }
 .tour { position: absolute; inset: 0 auto 0 50%; width: calc(var(--slim) - 28px); transform: translateX(-50%); display: flex; flex-direction: column; }
 .tour .d-app { flex: 1; height: auto; min-height: 0; }
@@ -533,22 +540,12 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 .demo-app iframe { position: relative; display: block; width: 100%; height: 100%; border: 0; }
 .demo-app:not(.is-open) iframe { opacity: 0; }
 .demo-wait { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 14px; color: var(--fg3); }
-.tour, .demo-app { visibility: hidden; } .tour.shown, .demo-app.shown { visibility: visible; }
-/* putting it on: plates the size of the app's own parts swing in from outside the frame, hover, clamp shut, and leave the
-   part they carried; then the power comes on */
-.suit { position: absolute; inset: 0 auto 0 50%; width: var(--wide); transform: translateX(-50%); z-index: 5; pointer-events: none; perspective: 1300px; }
-.suit i { position: absolute; border-radius: 10px; opacity: 0; will-change: transform, opacity; backface-visibility: hidden;
-  background: linear-gradient(135deg, color-mix(in oklch, var(--accent) 34%, var(--s1)), var(--s1) 42%, color-mix(in oklch, var(--accent) 16%, var(--s2)));
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--accent) 60%, transparent), inset 0 1px 0 oklch(1 0 0 / .22), 0 18px 40px -14px oklch(0 0 0 / .55); }
-.suit i::before { content: ""; position: absolute; inset: 7px; border-radius: 5px; border: 1px solid color-mix(in oklch, var(--accent) 32%, transparent); }
-.suit i::after { content: ""; position: absolute; left: 14px; top: 14px; width: min(38%, 74px); height: 3px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 14px var(--accent); }
-.suit i.seam { background: none; box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 26px var(--glow); } .suit i.seam::before, .suit i.seam::after, .suit i.core::before, .suit i.core::after { display: none; }
-.suit i.core { border-radius: 50%; background: radial-gradient(closest-side, transparent 52%, color-mix(in oklch, var(--accent) 55%, transparent) 80%, transparent); box-shadow: none; }
+.tour:not(.shown), .demo-app:not(.shown) { opacity: 0; pointer-events: none; }
 @media (max-width: 760px) {
-  .demo { --wide: calc(100vw - 24px); --slim: calc(100vw - 24px); padding: 10px; border-radius: 24px; } .tour { width: calc(var(--slim) - 20px); } .demo-app { width: calc(var(--wide) - 20px); }
+  .demo { --wide: calc(100vw - 24px); --slim: calc(100vw - 24px); padding: 10px; } .skin { border-radius: 24px; } .demo-top { width: auto; } .tour { width: calc(var(--slim) - 20px); } .demo-app { width: calc(var(--wide) - 20px); }
   .demo-top { flex-wrap: wrap; padding: 2px 2px 10px; } .demo-top p { flex: 1 0 100%; padding: 0 6px; min-height: 42px; } .demo-switch { flex: 1; } .demo-top .btn { order: 2; }
 }
-@media (prefers-reduced-motion: reduce) { .demo { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .demo, .skin { transition: none; } }
 </style>
 </head>
 <body>
@@ -580,6 +577,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     </div>
 
     <div class="demo modes" id="demo" data-mode="tour" style="--h:150">
+      <i class="skin slim" aria-hidden="true"></i><i class="skin wide" aria-hidden="true"></i>
       <div class="demo-top">
         <p id="demo-said" aria-live="polite"></p>
         <button type="button" class="btn btn-quiet" id="demo-full" hidden>Full screen</button>
@@ -629,7 +627,6 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     </div>
       <div class="demo-app" id="demo-app"><p class="demo-wait" id="demo-wait" role="status"></p><iframe id="demo-frame" title="Concierge, running on made-up data"></iframe></div>
       </div>
-      <div class="suit" id="suit" aria-hidden="true"></div>
     </div>
   </div>
 </header>
@@ -796,7 +793,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     act(); return true
   }
 
-  const setRole = (r) => { role = r; FRAME.style.setProperty('--h', HUES[r]); pill.style.transform = `translateX(${r * 100}%)`; roles.forEach((b, i) => b.setAttribute('aria-selected', String(i === r))) }
+  const setRole = (r) => { role = r; FRAME.style.setProperty('--h', HUES[r]); D.style.setProperty('--h', HUES[r]); pill.style.transform = `translateX(${r * 100}%)`; roles.forEach((b, i) => b.setAttribute('aria-selected', String(i === r))) }
   const go = (v) => {
     hideCursor(); view = v; setRole(ROLE_OF[v])
     $$('.d-rail button').forEach((b) => b.classList.toggle('on', b.dataset.v === v))
@@ -1129,7 +1126,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 // builds it into demo/app; where it isn't there (a clone, before pnpm demo:build) there is only the tour
 ;(() => {
   const APP = 'demo/app/index.html', $ = (id) => document.getElementById(id)
-  const box = $('demo'), tour = $('tour'), app = $('demo-app'), frame = $('demo-frame'), wait = $('demo-wait'), full = $('demo-full'), sw = $('demo-switch'), said = $('demo-said'), suit = $('suit')
+  const box = $('demo'), tour = $('tour'), app = $('demo-app'), frame = $('demo-frame'), wait = $('demo-wait'), full = $('demo-full'), sw = $('demo-switch'), said = $('demo-said')
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   const SAYS = {
     tour: '<b>A quick tour.</b> It plays by itself until you touch it.',
@@ -1137,7 +1134,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     none: '<b>That page needs a wider screen.</b> On a phone, Concierge has your inbox, tickets, pull requests and agents.',
   }
   said.innerHTML = SAYS.tour
-  tour.classList.add('shown')
+  tour.classList.add('shown'); app.inert = true
 
   // --- the app in its frame
   const inside = () => { try { return frame.contentDocument?.getElementById('root') ? frame.contentWindow : null } catch { return null } }
@@ -1164,122 +1161,88 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
     dress(); if (place) open(place)
   })
 
-  // --- putting it on and taking it off. A part: the element itself, the box its plates cover, the side it comes from, how
-  // many plates it is cut in, and what clicks in on it once it holds
+  // --- one view gives way to the other, piece by piece: the panes slide in from their own side (the rail from the left, the
+  // page from the right, the chat box from below) and what is in them settles after them. They are the view's own elements,
+  // and only transforms and opacity move
+  const SOFT = 'cubic-bezier(.22, 1, .36, 1)'
+  const PANES = {
+    app: [['.rail', '-100%', '0'], ['.shell-list', '-36px', '0'], ['.shell-main', '36px', '0'], ['.dock-row', '0', '48px'], ['.ios-stack', '0', '0'], ['.ios-tabbar', '0', '100%']],
+    tour: [['.d-top', '0', '-14px'], ['.d-rail', '-100%', '0'], ['.d-views', '36px', '0'], ['.dock', '0', '48px']],
+  }
+  const BITS = 'li, header, button, h1, h2, h3, p, .n, .d-h, .d-tbd, .d-ask'
   let live = [], run = 0
-  const FROM = { left: [-1, 0, 0, -78], right: [1, 0, 0, 78], top: [0, -1, 74, 0], bottom: [0, 1, -74, 0] }
-  const some = (el, q, n = 12) => [...el.querySelectorAll(q)].filter((e) => e.getClientRects().length).slice(0, n)
-  const parts = (mode) => {
-    const d = mode === 'app' ? inside()?.document : tour, of = (q) => d?.querySelector(q)
-    const list = mode === 'app'
-      ? [
-          { el: of('.rail'), from: 'left', cut: [1, 4], kids: 'button, a' },
-          { el: of('.shell-list'), from: 'top', cut: [2, 3], kids: 'li, h1, header button' },
-          { el: of('.shell-main'), from: 'right', cut: [2, 2], kids: 'h1, h2, h3, button, li, p' },
-          { el: of('.dock-row'), over: of('.dock-row .work-box'), from: 'bottom', cut: [3, 1], kids: 'button' },
-          { el: of('.ios-stack'), from: 'top', cut: [2, 4], kids: 'li, h1, section button' },
-          { el: of('.ios-tabbar'), from: 'bottom', cut: [5, 1], kids: 'button' },
-        ]
-      : [
-          { el: of('.d-top'), from: 'top', cut: [2, 1], kids: 'button' },
-          { el: of('.d-rail'), from: 'left', cut: [1, 3], kids: 'button' },
-          { el: of('.d-views'), from: 'right', cut: [2, 2], kids: '.d-v.on > *' },
-          { el: of('.dock'), over: of('.dbox'), from: 'bottom', cut: [3, 1], kids: 'button' },
-        ]
-    return list.filter((x) => x.el?.getClientRects().length)
-  }
-  const still = () => { live.forEach((a) => a.cancel()); live = []; suit.replaceChildren() }
   const move = (el, frames, o) => { const a = el.animate(frames, { fill: 'both', ...o }); live.push(a); return a }
-  const plate = (cls, x, y, w, h) => { const i = document.createElement('i'); if (cls) i.className = cls; Object.assign(i.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }); suit.append(i); return i }
-
-  /** Every plate flies in and clamps shut (on), or lets go and flies off (off). Resolves when the last part holds. */
-  const wear = (mode, on) => {
-    const o = suit.getBoundingClientRect(), f = mode === 'app' ? frame.getBoundingClientRect() : { left: 0, top: 0 }
-    const FLY = on ? 760 : 460, NEXT = on ? 170 : 60, SEG = on ? 55 : 25
-    let last = 0, first = Infinity
-    parts(mode).forEach((p, n) => {
-      const r = (p.over ?? p.el).getBoundingClientRect(), [cols, rows] = p.cut, [dx, dy, rx, ry] = FROM[p.from]
-      const X = r.left + f.left - o.left, Y = r.top + f.top - o.top, w = r.width / cols, h = r.height / rows
-      let held = 0
-      for (let k = 0; k < cols * rows; k++) {
-        const c = k % cols, l = (k / cols) | 0, at = n * NEXT + k * SEG, tilt = (k % 2 ? 1 : -1) * 9
-        const far = `translate3d(${dx * (420 + 90 * c) + (dx ? 0 : (c - (cols - 1) / 2) * 190)}px, ${dy * (360 + 70 * l) + (dy ? 0 : (l - (rows - 1) / 2) * 130)}px, 260px) rotateX(${rx + (dy ? 0 : tilt)}deg) rotateY(${ry + (dx ? 0 : tilt)}deg) rotateZ(${tilt}deg) scale(.82)`
-        // it arrives, hangs a moment off its place, and is pulled shut
-        const near = `translate3d(${dx * 16 + (dx ? 0 : (c - (cols - 1) / 2) * 12)}px, ${dy * 16 + (dy ? 0 : (l - (rows - 1) / 2) * 12)}px, 34px) rotateX(${rx * 0.07}deg) rotateY(${ry * 0.07}deg)`
-        const i = plate('', X + c * w, Y + l * h, w, h)
-        if (on) {
-          move(i, [
-            { transform: far, opacity: 0, easing: 'cubic-bezier(.12,.7,.2,1)' },
-            { opacity: 1, offset: 0.2 },
-            { transform: near, opacity: 1, offset: 0.7, easing: 'linear' },
-            { transform: near, opacity: 1, offset: 0.8, easing: 'cubic-bezier(.7,0,1,.6)' },
-            { transform: 'none', opacity: 1 },
-          ], { duration: FLY, delay: at })
-          held = Math.max(held, at + FLY)
-        } else {
-          move(i, [
-            { transform: 'none', opacity: 0, easing: 'ease-out' },
-            { transform: near, opacity: 1, offset: 0.28, easing: 'cubic-bezier(.5,0,.9,.5)' },
-            { transform: far, opacity: 0 },
-          ], { duration: FLY, delay: at })
-          held = Math.max(held, at + FLY)
-        }
-      }
-      if (on) {
-        // clamped: the seams light, the plates give way to the part itself, and its own pieces click in
-        const seam = plate('seam', X, Y, r.width, r.height)
-        move(seam, [{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 0 }], { duration: 520, delay: held - 20 })
-        ;[...suit.children].slice(-(cols * rows) - 1, -1).forEach((i) => move(i, [{ opacity: 1, filter: 'brightness(1.9)' }, { opacity: 0, filter: 'brightness(1)' }], { duration: 260, delay: held, fill: 'forwards' }))
-        move(p.el, [{ opacity: 0 }, { opacity: 1 }], { duration: 90, delay: held, fill: 'backwards' })
-        some(p.el, p.kids).forEach((e, k) => move(e, [
-          { opacity: 0, transform: `perspective(500px) translate(${dx * -14}px, ${dy ? 10 : 0}px) rotateX(-70deg) scale(.9)` },
-          { opacity: 1, transform: 'perspective(500px) rotateX(9deg) scale(1.02)', offset: 0.7 },
-          { opacity: 1, transform: 'none' },
-        ], { duration: 340, delay: held + 40 + k * 32, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }))
-      } else if (mode === 'tour') move(p.el, [{ opacity: 1 }, { opacity: 0 }], { duration: 110, delay: n * NEXT + 40 })
-      last = Math.max(last, held); first = Math.min(first, held)
-    })
-    // the app's own ground (black on a phone) is seen only under parts that hold
-    if (mode === 'app') move(frame, on ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], { duration: 90, delay: on ? first - 10 : 110 })
-    if (on) {
-      // power on: one pulse out of the middle of the frame
-      const s = $('demo-stage').getBoundingClientRect(), d = 150
-      move(plate('core', s.left - o.left + s.width / 2 - d / 2, s.top - o.top + s.height / 2 - d / 2, d, d), [{ opacity: 0, transform: 'scale(.1)' }, { opacity: 0.9, transform: 'scale(.9)', offset: 0.2 }, { opacity: 0, transform: `scale(${(s.width / d) * 1.5})` }], { duration: 820, delay: last + 60, easing: 'cubic-bezier(.2,.6,.3,1)' })
-      last += 900
+  const still = () => { live.forEach((a) => a.cancel()); live = [] }
+  const panes = (mode) => {
+    const src = mode === 'app' ? inside()?.document : tour
+    return PANES[mode].map(([q, x, y]) => ({ el: src?.querySelector(q), x, y })).filter((p) => p.el?.getClientRects().length)
+  }
+  /** What settles in a pane: its outermost pieces that are in sight, from the top. */
+  const bitsOf = (el) => {
+    const r = el.getBoundingClientRect(), bits = []
+    for (const b of el.querySelectorAll(BITS)) {
+      const at = b.getBoundingClientRect()
+      if (!at.height || at.top > r.bottom || at.bottom < r.top || b.closest('.d-v:not(.on)') || bits.some((x) => x.contains(b))) continue
+      if (bits.push(b) === 18) break
     }
-    return sleep(last)
+    return bits
+  }
+  // (the phone's page stays where it is, only what is on it moves: under it the app is black)
+  const solid = (p) => (p.x === '0' && p.y === '0' ? 1 : 0)
+  const leave = (mode) => {
+    const all = panes(mode)
+    all.forEach((p, n) => move(p.el, [{ transform: 'none', opacity: 1 }, { transform: `translate(calc(${p.x} * .4), calc(${p.y} * .4))`, opacity: solid(p) }], { duration: 200, delay: n * 15, easing: 'cubic-bezier(.4, 0, 1, 1)' }))
+    move(mode === 'app' ? app : tour, [{ opacity: 1 }, { opacity: 0 }], { duration: 180, delay: 40, easing: 'ease-in' })
+    return sleep(190)
+  }
+  const arrive = (mode) => {
+    let end = 0
+    move(mode === 'app' ? app : tour, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' })
+    panes(mode).forEach((p, n) => {
+      const delay = n * 60
+      move(p.el, [{ transform: `translate(${p.x}, ${p.y})`, opacity: solid(p) }, { transform: 'none', opacity: 1 }], { duration: 640, delay, easing: SOFT })
+      bitsOf(p.el).forEach((b, k) => {
+        const at = delay + 60 + k * 24
+        move(b, [{ translate: '0 10px', opacity: 0 }, { translate: '0 0', opacity: getComputedStyle(b).opacity }], { duration: 460, delay: at, easing: SOFT })
+        end = Math.max(end, at + 460)
+      })
+      end = Math.max(end, delay + 640)
+    })
+    return sleep(end)
   }
 
+  const show = (mode) => [[tour, 'tour'], [app, 'app']].forEach(([e, m]) => { e.classList.toggle('shown', mode === m); e.inert = mode !== m })
   const set = async (mode) => {
     if (box.dataset.mode === mode) return
-    const me = ++run, was = box.dataset.mode, now = () => me === run
-    const [out, into] = mode === 'app' ? [tour, app] : [app, tour]
-    still()
-    sw.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === mode)))
-    out.classList.add('shown'); into.classList.remove('shown')
+    const me = ++run, was = box.dataset.mode, now = () => me === run, bar = [said, full, sw], before = bar.map((e) => e.getBoundingClientRect().left)
+    still(); show(was)
     if (mode === 'app') { load(); tour.dispatchEvent(new Event('rest')) }
+    sw.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === mode)))
     box.dataset.mode = mode
     said.innerHTML = SAYS[mode]
     full.hidden = mode !== 'app' || !document.fullscreenEnabled
-    if (!calm.matches && (was === 'tour' || drawn())) { await wear(was, false); if (!now()) return }
-    still(); out.classList.remove('shown')
-    // laid out afresh: colours that were fading with the frame's hue while it was hidden stayed half way
-    if (into === tour) { tour.style.display = 'none'; void tour.offsetWidth; tour.style.display = '' }
-    into.classList.add('shown')
-    if (mode === 'app') {
-      wait.textContent = drawn() ? '' : 'Opening Concierge...'
-      for (let i = 0; !drawn(); i++) {
-        if (i === 300) wait.textContent = 'Concierge did not open. Check your connection, then reload the page.'
-        await sleep(50); if (!now()) return
-      }
-      if (wait.textContent) { await sleep(350); if (!now()) return } // (its first lists)
-      wait.textContent = ''
+    if (!calm.matches) {
+      // the bar's own parts slide to where the other frame has them
+      bar.forEach((e, k) => { const d = before[k] - e.getBoundingClientRect().left; if (e.getClientRects().length && before[k] && d) move(e, [{ transform: `translateX(${d}px)` }, { transform: 'none' }], { duration: 640, easing: SOFT }) })
+      if (was === 'tour' || drawn()) { await leave(was); if (!now()) return }
     }
-    if (calm.matches) { app.classList.toggle('is-open', drawn()); move(into, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, fill: 'backwards' }); return }
-    const on = wear(mode, true)
-    app.classList.toggle('is-open', drawn()) // (after its parts are held back: nothing is seen before its plate)
-    await on
-    if (now()) still()
+    show(mode)
+    if (mode === 'app') {
+      if (!drawn()) {
+        app.classList.remove('is-open'); wait.textContent = 'Opening Concierge...'
+        for (let i = 0; !drawn(); i++) {
+          if (i === 300) wait.textContent = 'Concierge did not open. Check your connection, then reload the page.'
+          await sleep(50); if (!now()) return
+        }
+        await sleep(400); if (!now()) return // (its first lists)
+        wait.textContent = ''
+      }
+    }
+    const done = calm.matches ? null : arrive(mode)
+    if (calm.matches) move(mode === 'app' ? app : tour, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, fill: 'backwards' })
+    if (mode === 'app') app.classList.add('is-open')
+    await done
+    if (done && now()) still()
   }
 
   // --- the switch is there once the app is; it is fetched ahead when the demo is looked at on a computer
