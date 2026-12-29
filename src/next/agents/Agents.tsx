@@ -707,7 +707,7 @@ export function Agents({
           )
         }
       >
-        <div className="relative flex min-h-0 flex-1">
+        <div className="dock-fill relative flex min-h-0 flex-1">
           <Panes
             className={`ag-panes ${looking ? 'ag-looking-back' : ''}`}
             side={

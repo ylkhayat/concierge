@@ -243,6 +243,16 @@
     padding-bottom: var(--dock-end);
     scroll-padding-bottom: var(--dock-end);
   }
+  /* a pane that fills over the chat box and has nowhere to scroll (a graph, panes side by side) ends above what the box
+     has grown by, a tall draft or words that wait: they lay on the last of the graph. It is a part of a column that gives
+     up that height (a margin, so a sheet placed on its edge ends there too). What scrolls inside it has that room from
+     here, and does not count it again */
+  .dock-fill {
+    margin-bottom: var(--dock-grow);
+  }
+  .dock-fill > * {
+    --dock-grow: 0px;
+  }
 
   /* --- rows: one line, one height, slots that keep their width whether or not they hold anything.
      THE INSET: a row's words start on its pane's edge (--pane-pad in from the pane), where the headings and the rows

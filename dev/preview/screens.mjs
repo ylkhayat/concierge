@@ -6,6 +6,8 @@
 const pr = (n) => `/review#acme/app%23${n}`
 // words written in the chat box
 const say = (words) => ({ press: '[data-composer]', type: words, inPlace: true })
+// words held for an agent that is still working, on whatever page is open (the mock's ?waits=)
+const HELD = 'waits=Skip%20the%20slow%20browser%20run%20for%20now.'
 // an answer to the nth question of the Domain page, sent, then found on its card with what the card says of it
 const answered = (n, words, says = words) => {
   const card = `.dp-ask:nth-child(${n + 1})`
@@ -690,6 +692,18 @@ export const SCREENS = [
       { press: '[data-node][data-kind=agent]', inPlace: true },
     ],
   ],
+  // words that wait for an agent grow the chat box upward: the graph, an agent picked in it and its panes end above them
+  // (frame.css .dock-fill), where the words lay on the last of the graph in a low window
+  [
+    'views',
+    'agents-graph-held',
+    `/running?${HELD}`,
+    'developer',
+    [
+      { press: '[role=radio], [role=tab]', says: 'Graph', inPlace: true },
+      { press: '[data-node][data-kind=agent]', inPlace: true },
+    ],
+  ],
   ['views', 'standup', '/standup', 'developer'],
   ['views', 'skills', '/skills', 'developer'],
   // Skills, page by page (the mock's skills by name, its change by id): one skill, one under review (a change waits
@@ -702,6 +716,7 @@ export const SCREENS = [
   ['views', 'skills-set', '/skills?source=ylkhayat-skills', 'developer'],
   ['views', 'codebase', '/codebase', 'developer'],
   ['views', 'codebase-graph', '/codebase?lens=graph', 'developer'], // the code graph's own picture
+  ['views', 'codebase-graph-held', `/codebase?lens=graph&${HELD}`, 'developer'], // and under words that wait
   ['views', 'plans', '/plans', 'product'],
   ['views', 'design', '/design', 'design'],
   ['views', 'design-components', '/design/components', 'design'],

@@ -26,6 +26,11 @@ export const CASES = [
   'ticket.activity.focus-off 1573x1328@1,895x1573@1,1709x753@1,3777x603@1.15 basic dark',
   // (the open lane over the end of the Domain page, which could not be scrolled clear of it)
   'pr.board.domain.lane.focus-on 1819x791@1,3599x1472@1.25 advanced light',
+  // (words that wait lay on the last of a graph in a low, narrow window: the code graph's nodes, an agent's rows)
+  'place.codebase-lens-graph-waits-Skip-20the-20slow-20browser-20run-20for-20now 1699x1115@1,700x602@1.1 advanced dark',
+  'pressed.agents-graph-held 1440x608@1,703x600@1.05 advanced dark',
+  // (a map scaled down to fit: the tour's bubble took the field's pixels for its room and lay on the review card beside it)
+  'place.work-pane-board-replay-job-3Aacme-2Fapp-23104-3A1-0-acme-app-23104 1159x726@1 basic light',
 ]
 
 const oneOf = (what, all, name) => {
