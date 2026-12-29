@@ -25,6 +25,7 @@ import {
 import { config, state } from '../store.ts'
 import { CONFIG_DIR } from '../paths.ts'
 import type { Hono as App } from 'hono'
+import { onText } from '../chunks.ts'
 
 // what these routes use that lives in index.ts
 type Deps = Pick<
@@ -110,10 +111,10 @@ export function accountsRoutes(app: App, { pinLogin, loginsOf, providersView, lo
           ],
           { cwd: tmpdir(), signal: ac.signal },
         )
-        child.stdout.on('data', (d: Buffer) => {
+        onText(child.stdout, (d) => {
           out += d
         })
-        child.stderr.on('data', (d: Buffer) => {
+        onText(child.stderr, (d) => {
           err = (err + d).slice(-600)
         })
         child.on('error', (e: Error) =>

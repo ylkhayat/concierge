@@ -13,6 +13,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { finished } from 'node:stream/promises'
 import { promisify } from 'node:util'
+import { onText } from './chunks.ts'
 
 export type Watch = {
   id: string
@@ -123,8 +124,8 @@ export const runCheck = (cmd: string, cwd: string | undefined, env: NodeJS.Proce
     let out = '',
       err = ''
     // only the end is shown: what a check prints is never kept whole
-    child.stdout!.on('data', (d) => (out = (out + d).slice(-20_000)))
-    child.stderr!.on('data', (d) => (err = (err + d).slice(-20_000)))
+    onText(child.stdout!, (d) => (out = (out + d).slice(-20_000)))
+    onText(child.stderr!, (d) => (err = (err + d).slice(-20_000)))
     const timer = setTimeout(() => child.kill('SIGTERM'), CHECK_MS)
     const end = (ok: boolean, text: string) => {
       clearTimeout(timer)

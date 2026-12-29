@@ -9,6 +9,7 @@ const run = promisify(execFile)
 // the model-only token (the shared one, else this machine's): the fallback when the full login isn't there or stops working
 import { accountToken, claudeToken, claudeTokenOff } from './sharedEnv.ts'
 import { every } from './every.ts'
+import { onText } from './chunks.ts'
 
 export type ClaudeAuth = {
   loggedIn: boolean
@@ -97,7 +98,7 @@ export function startClaudeLogin(home?: string): Promise<string> {
   })
   return new Promise((resolve, reject) => {
     const give = setTimeout(() => reject(new Error('No sign-in address came back')), 30_000)
-    const read = (c: Buffer) => {
+    const read = (c: string) => {
       p.out = (p.out + c).slice(-20_000)
       const m = p.out.match(/https:\/\/\S*(?:claude\.(?:ai|com)|anthropic\.com)\S*oauth\S*/)
       if (m && !p.url) {
@@ -114,8 +115,8 @@ export function startClaudeLogin(home?: string): Promise<string> {
       )
         setTimeout(() => child.kill(), 1500)
     }
-    child.stdout!.on('data', read)
-    child.stderr!.on('data', read)
+    onText(child.stdout!, read)
+    onText(child.stderr!, read)
   })
 }
 

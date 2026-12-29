@@ -10,6 +10,7 @@ import { LOCAL_ENV } from './localEnv.ts'
 // the launcher a bank command starts through (bin/bank-env.mjs)
 const BANK_ENV = fileURLToPath(new URL('../bin/bank-env.mjs', import.meta.url))
 import { config, save, state } from './store.ts'
+import { onText } from './chunks.ts'
 
 const run = promisify(execFile)
 export type Connection = {
@@ -513,7 +514,7 @@ export function startLogin(name: string, account = 'claude', env: NodeJS.Process
         reject(new Error(`No login address came back. ${scrub(l.out.split('\n').slice(-2).join(' ')).slice(0, 200)}`)),
       25_000,
     )
-    const read = (c: Buffer) => {
+    const read = (c: string) => {
       l.out = (l.out + c).slice(-20_000)
       const m = l.out.match(/https:\/\/\S+authoriz\S+/)
       // the terminal wraps it in a clickable-link escape (OSC 8): the address ends at the BEL / ESC that closes it
@@ -523,8 +524,8 @@ export function startLogin(name: string, account = 'claude', env: NodeJS.Process
         resolve(l.url)
       }
     }
-    child.stdout!.on('data', read)
-    child.stderr!.on('data', read)
+    onText(child.stdout!, read)
+    onText(child.stderr!, read)
   })
 }
 

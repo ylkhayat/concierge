@@ -65,6 +65,7 @@ import { cancelled, paused } from './sessions.ts'
 import { canRun, fresh, start, startChat, startSetup, startVisuals, waitingOn } from './prRuns.ts'
 import { reach } from '../launch.ts'
 import { windowsOf } from '../usage.ts'
+import { onText } from '../chunks.ts'
 
 // order), what runs on another moves there. Claude Code accounts (Claude, and Llama through Ollama) keep a conversation
 // as a file in their folder: copied across, a run continues the same conversation on the new one. Codex's can't move,
@@ -204,7 +205,7 @@ export function probePlan(p: ProviderId): Promise<void> {
         ],
         { cwd: tmpdir(), signal: ac.signal },
       )
-      child.stdout.on('data', (d: Buffer) => {
+      onText(child.stdout, (d) => {
         out += d
       })
       child.on('error', () => {

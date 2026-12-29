@@ -44,6 +44,7 @@ import {
   type Draft,
   type RefAt,
 } from './skillChangeCheck.ts'
+import { onText } from './chunks.ts'
 
 const CHANGES_DIR = join(STATE_DIR, 'skill-changes')
 const DEEP = 'planner' // the deep tier, by its provider-neutral word (skillAnalyse.ts DEEP)
@@ -125,10 +126,10 @@ const realAgent: DraftAgent = async (p) => {
     )
     let o = '',
       e = ''
-    child.stdout.on('data', (c: Buffer) => {
+    onText(child.stdout, (c) => {
       o += c
     })
-    child.stderr.on('data', (c: Buffer) => {
+    onText(child.stderr, (c) => {
       e = (e + c).slice(-600)
     })
     child.on('error', fail)

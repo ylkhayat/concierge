@@ -40,6 +40,7 @@ import { AGENT_CLIS, agentNameOfKind } from './agentName.ts'
 import { accountToken } from './sharedEnv.ts'
 import { CONFIG_DIR } from './paths.ts'
 import { homeRel } from './signinRules.ts'
+import { onText } from './chunks.ts'
 
 export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini' | 'opencode'
 /** An account's id. The first three are their kinds (one of each, as before accounts existed); more can be added. */
@@ -890,7 +891,7 @@ export function startGeminiLogin(p: ProviderId): Promise<{ url: string }> {
       reject(new Error("The Gemini CLI didn't show a sign-in address: is it installed here? (bin/update --force)"))
     }, 60_000)
     let chose = 0
-    const read = (c: Buffer) => {
+    const read = (c: string) => {
       s.out = (s.out + c).slice(-40_000)
       if (s.url) return
       const url = geminiSignInUrl(s.out)
@@ -903,8 +904,8 @@ export function startGeminiLogin(p: ProviderId): Promise<{ url: string }> {
         child.stdin!.write('\r') // Sign in with Google, the first choice (the CLI restarts itself, then asks)
       }
     }
-    child.stdout!.on('data', read)
-    child.stderr!.on('data', read)
+    onText(child.stdout!, read)
+    onText(child.stderr!, read)
     child.on('error', (e) => {
       clearTimeout(give)
       reject(new Error(`The sign-in couldn't start: ${e.message}`))
@@ -988,7 +989,7 @@ function llama(
       return l
     }
   }
-  child.stdout!.on('data', (chunk: Buffer) => {
+  onText(child.stdout!, (chunk) => {
     buf += chunk
     const lines = buf.split('\n')
     buf = lines.pop()!
@@ -1131,7 +1132,7 @@ function spawnProcess(p: ProviderId, args0: string[], opts: AgentOpts): AgentPro
     }
     if (opts.purpose) {
       let buf = ''
-      child.stdout.on('data', (c: Buffer) => {
+      onText(child.stdout, (c) => {
         buf += c
         const lines = buf.split('\n')
         buf = lines.pop()!
@@ -1310,7 +1311,7 @@ function translated(child: ChildProcess, t: { line: (raw: string) => string[]; e
     kill: child.kill.bind(child),
   }) as AgentProcess
   let buf = ''
-  child.stdout!.on('data', (chunk: Buffer) => {
+  onText(child.stdout!, (chunk) => {
     buf += chunk
     const lines = buf.split('\n')
     buf = lines.pop()!
@@ -1347,7 +1348,7 @@ export function startOpenaiLogin(p: ProviderId = 'openai'): Promise<{ url: strin
   return new Promise((resolve, reject) => {
     let out = ''
     const give = setTimeout(() => reject(new Error('No sign-in code came back')), 30_000)
-    const read = (c: Buffer) => {
+    const read = (c: string) => {
       out = (out + c).replace(/\u001b\[[0-9;]*m/g, '').slice(-5000)
       const url = out.match(/https:\/\/auth\.openai\.com\/\S+/)?.[0],
         code = out.match(/\b[A-Z0-9]{4}-[A-Z0-9]{4,5}\b/)?.[0]
@@ -1358,8 +1359,8 @@ export function startOpenaiLogin(p: ProviderId = 'openai'): Promise<{ url: strin
         resolve({ url, code })
       }
     }
-    child.stdout!.on('data', read)
-    child.stderr!.on('data', read)
+    onText(child.stdout!, read)
+    onText(child.stderr!, read)
   })
 }
 /** A sign-in's state: the named account's, or with no name the one started last. */

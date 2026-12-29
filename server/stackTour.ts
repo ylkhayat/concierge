@@ -9,6 +9,7 @@ import { providerFor, spawnAgent, tokensOf } from './providers.ts'
 import { join } from 'node:path'
 import { loadOverlay } from './explain.ts'
 import { state, STATE_DIR, type Pr, type StackRef } from './store.ts'
+import { onText } from './chunks.ts'
 
 export type StackTour = {
   sig: string // which heads and explanations it was written from
@@ -129,7 +130,7 @@ async function write(chain: StackRef[]): Promise<StackTour> {
       { cwd: tmpdir(), purpose: 'small', limitMs: LONG_MS },
     )
     let out = ''
-    child.stdout.on('data', (c: Buffer) => {
+    onText(child.stdout, (c) => {
       out += c
     })
     child.on('error', reject)

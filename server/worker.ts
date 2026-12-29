@@ -25,6 +25,7 @@ import { PassThrough, Writable } from 'node:stream'
 import type { AgentProcess } from './providers.ts'
 import { every } from './every.ts'
 import { fleet } from './fleet.ts'
+import { onText } from './chunks.ts'
 
 // --- the lease's term travels. Every call to another machine says, in `x-fleet-term`, the highest term its sender knows
 // (fleet.ts; bin/standby takes a new one each time a machine starts to hold Concierge). A machine that knows a higher
@@ -114,7 +115,7 @@ export function allowed(ip = ''): boolean {
 const body = (req: IncomingMessage) =>
   new Promise<any>((ok, no) => {
     let s = ''
-    req.on('data', (c) => {
+    onText(req, (c) => {
       s += c
       if (s.length > 4_000_000) req.destroy()
     })
@@ -203,8 +204,8 @@ export function serveWorker(o: {
         const frame = (f: unknown) => res.write(JSON.stringify(f) + '\n')
         // how long this machine took to start the process, by its own clock (startTimes.ts; an older control plane skips the frame)
         child.once('spawn', () => frame({ s: Date.now() - asked }))
-        child.stdout.on('data', (c: Buffer) => frame({ o: c.toString() }))
-        child.stderr.on('data', (c: Buffer) => frame({ e: c.toString() }))
+        onText(child.stdout, (c) => frame({ o: c }))
+        onText(child.stderr, (c) => frame({ e: c }))
         child.on('error', (e: Error) => frame({ err: e.message }))
         // a beat every 10s, whatever the agent prints: the other side tells a machine that fell asleep or dropped off the
         // network (silence) from an agent that is thinking (beats, no output). And the connection itself is probed, so a
@@ -297,7 +298,7 @@ export function call<T>(
       },
       (res) => {
         let s = ''
-        res.on('data', (c) => {
+        onText(res, (c) => {
           s += c
         })
         res.on('end', () => {
@@ -405,7 +406,7 @@ export function remoteAgent(
     (res) => {
       if (res.statusCode !== 200) {
         let s2 = ''
-        res.on('data', (c) => {
+        onText(res, (c) => {
           s2 += c
         })
         res.on('end', () => {
@@ -450,7 +451,7 @@ export function remoteAgent(
         finish(null, null, `lost the connection to ${machine} mid-run (it went silent)`)
       }, BEAT_MS)
       watch.unref()
-      res.on('data', (c: Buffer) => {
+      onText(res, (c) => {
         heard = Date.now()
         buf += c
         const lines = buf.split('\n')

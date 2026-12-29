@@ -18,6 +18,7 @@ import { tryRun } from './skillCommit.ts'
 import * as E from './skillEval.ts'
 import type { SkillFile } from './skillHealth.ts'
 import { healthStore, saveHealth, type Store } from './skillHealthStore.ts'
+import { onText } from './chunks.ts'
 
 const RUN_MAX_MS = 30 * 60_000 // one replay: stopped past this (its budget ends it long before, as a rule)
 /** What a whole test may spend ($): no new case starts once what is left would not cover it. */
@@ -70,10 +71,10 @@ const realArm: Arm = async (p) => {
     let o = '',
       e = ''
     const late = setTimeout(() => child.kill(), RUN_MAX_MS)
-    child.stdout.on('data', (c: Buffer) => {
+    onText(child.stdout, (c) => {
       o += c
     })
-    child.stderr.on('data', (c: Buffer) => {
+    onText(child.stderr, (c) => {
       e = (e + c).slice(-600)
     })
     child.on('error', fail)

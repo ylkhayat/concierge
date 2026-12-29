@@ -8,6 +8,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { STATE_DIR } from './paths.ts'
+import { onText } from './chunks.ts'
 
 const run = promisify(execFile)
 // what Concierge needs: your repositories (private ones too), your organisations' PRs, and re-running their workflows
@@ -90,7 +91,7 @@ export async function startGithubLogin(
   })
   return new Promise((resolve, reject) => {
     const give = setTimeout(() => reject(new Error(`GitHub gave no sign-in code. ${out.slice(-200)}`)), 30_000)
-    const read = (c: Buffer) => {
+    const read = (c: string) => {
       out = (out + c).slice(-20_000)
       const d = deviceCode(out)
       if (d) {
@@ -98,8 +99,8 @@ export async function startGithubLogin(
         resolve(d)
       }
     }
-    child.stdout!.on('data', read)
-    child.stderr!.on('data', read)
+    onText(child.stdout!, read)
+    onText(child.stderr!, read)
     child.on('close', () => {
       clearTimeout(give)
       reject(

@@ -9,6 +9,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import type { EventEmitter } from 'node:events'
 import type { Readable } from 'node:stream'
 import { timedOut } from './errors.ts'
+import { asText } from './chunks.ts'
 import type { Purpose } from './launch.ts'
 import { stale } from './live.ts'
 import { scrub } from './scrub.ts'
@@ -126,9 +127,10 @@ const stepOf = (c: { name?: string; input?: Record<string, unknown> }) => {
 function hear(row: Launch, out: Readable, told: Watcher[]) {
   let buf = ''
   const open = new Map<string, { cmd: string; at: string }>() // its commands that have not come back yet, oldest first
+  const read = asText()
   const on = (chunk: Buffer | string) => {
     row.heardAt = new Date().toISOString()
-    buf += chunk
+    buf += read(chunk)
     const lines = buf.split('\n')
     buf = lines.pop()!
     for (const raw of lines) {

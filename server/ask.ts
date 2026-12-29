@@ -17,6 +17,7 @@ import { isTimeout } from './errors.ts'
 import { LIMIT_MS, LONG_MS } from './launches.ts'
 import { kindOf, providerFor, spawnAgent, tokensOf, type AgentProcess, type ProviderId } from './providers.ts'
 import { overBudget } from './store.ts'
+import { onText } from './chunks.ts'
 
 export type Asked<T> = {
   out: T
@@ -196,7 +197,7 @@ type Proc = {
 function reading(child: AgentProcess): Proc {
   const p: Proc = { child, lines: [], err: '', closed: false }
   let buf = ''
-  child.stdout.on('data', (c: Buffer) => {
+  onText(child.stdout, (c) => {
     buf += c
     const ls = buf.split('\n')
     buf = ls.pop()!
@@ -204,7 +205,7 @@ function reading(child: AgentProcess): Proc {
       if (p.onLine) p.onLine(l)
       else p.lines.push(l)
   })
-  child.stderr.on('data', (c: Buffer) => {
+  onText(child.stderr, (c) => {
     p.err = (p.err + c).slice(-500)
   })
   const closed = () => {

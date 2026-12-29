@@ -22,6 +22,7 @@ import { graphFact } from './codeGraph.ts'
 import { slot } from './roles.ts'
 import { save as persist, state } from './store.ts'
 import { stale } from './live.ts'
+import { onText } from './chunks.ts'
 // kept, and every open page showing it reads it again (live.ts)
 const save = () => {
   persist()
@@ -1298,7 +1299,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     }
     p.live = (reply + (opOf(pending) || pending.trimStart().startsWith('@op') ? '' : pending)).trim()
   }
-  child.stdout.on('data', (c: Buffer) => {
+  onText(child.stdout, (c) => {
     raw += c
     let i
     while ((i = raw.indexOf('\n')) >= 0) {
@@ -1332,7 +1333,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       }
     }
   })
-  child.stderr.on('data', (c: Buffer) => {
+  onText(child.stderr, (c) => {
     err = (err + c).slice(-400)
   })
   let done = false

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { addSpend, save, state } from './store.ts'
 import { providerFor, spawnAgent } from './providers.ts'
 import { tokensFor, type TokenBook } from './tokens.ts'
+import { onText } from './chunks.ts'
 
 export type DraftChange = { book: string; name: string; theme: string; value: string; was?: string }
 export type DraftTurn = { who: 'you' | 'agent'; text: string; at: string }
@@ -147,10 +148,10 @@ ${text}`
       )
       let o = '',
         e = ''
-      child.stdout.on('data', (c: Buffer) => {
+      onText(child.stdout, (c) => {
         o += c
       })
-      child.stderr.on('data', (c: Buffer) => {
+      onText(child.stderr, (c) => {
         e = (e + c).slice(-400)
       })
       child.on('error', fail)

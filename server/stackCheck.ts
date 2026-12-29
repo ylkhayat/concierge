@@ -12,6 +12,7 @@ import { LONG_MS } from './launches.ts'
 import { providerFor, spawnAgent, tokensOf, type ProviderId } from './providers.ts'
 import { git } from './atlas.ts'
 import { config, state, STATE_DIR, type Pr, type StackRef } from './store.ts'
+import { onText } from './chunks.ts'
 
 export type StackIssue = { prs: number[]; title: string; why: string; fix: string }
 export type StackCheck = {
@@ -210,7 +211,7 @@ async function read(chain: StackRef[], written: string): Promise<StackCheck> {
       { cwd: tmpdir(), purpose: 'small', limitMs: LONG_MS },
     )
     let out = ''
-    child.stdout.on('data', (c: Buffer) => {
+    onText(child.stdout, (c) => {
       out += c
     })
     child.on('error', reject)

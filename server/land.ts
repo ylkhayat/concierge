@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Fix } from './fixes.ts'
 import { assertCommand } from './publish.ts'
+import { onText } from './chunks.ts'
 
 export type Outcome = { id: string; state: 'landed' | 'spent' | 'failed'; why?: string }
 type R = { code: number; out: string; err: string }
@@ -28,10 +29,10 @@ function run(cwd: string, args: string[], o: { env?: NodeJS.ProcessEnv; input?: 
     })
     let out = '',
       err = ''
-    c.stdout!.on('data', (d) => {
+    onText(c.stdout!, (d) => {
       out += d
     })
-    c.stderr!.on('data', (d) => {
+    onText(c.stderr!, (d) => {
       err += d
     })
     c.on('error', (e) => done({ code: 1, out, err: err + e.message }))

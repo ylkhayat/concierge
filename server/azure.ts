@@ -5,6 +5,7 @@ import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { saveConfig } from './config.ts'
 import { config } from './store.ts'
+import { onText } from './chunks.ts'
 
 const run = promisify(execFile)
 
@@ -116,7 +117,7 @@ export function startAzureLogin(): Promise<{ code: string; url: string }> {
   })
   return new Promise((resolve, reject) => {
     const give = setTimeout(() => reject(new Error(`Azure gave no sign-in code. ${out.slice(-200)}`)), 60_000)
-    const read = (c: Buffer) => {
+    const read = (c: string) => {
       out = (out + c).slice(-20_000)
       const m = out.match(/(https:\/\/\S+) and enter the code (\w+)/)
       if (m) {
@@ -124,8 +125,8 @@ export function startAzureLogin(): Promise<{ code: string; url: string }> {
         resolve({ url: m[1], code: m[2] })
       }
     }
-    child.stdout!.on('data', read)
-    child.stderr!.on('data', read)
+    onText(child.stdout!, read)
+    onText(child.stderr!, read)
   })
 }
 export const azureLoginState = () =>

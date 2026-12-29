@@ -44,6 +44,7 @@ import {
   validPart,
   type Part,
 } from './explainParts.ts'
+import { onText } from './chunks.ts'
 
 // --- shapes ----------------------------------------------------------------------------------
 
@@ -1154,7 +1155,7 @@ export function callClaude<T = Result>(
       stderr = '',
       done: { result: T; cost: number; provider: ProviderId; tokens?: { input: number; output: number } } | undefined,
       error: string | undefined
-    child.stdout!.on('data', (chunk: Buffer) => {
+    onText(child.stdout!, (chunk) => {
       buf += chunk
       const lines = buf.split('\n')
       buf = lines.pop()!
@@ -1187,7 +1188,7 @@ export function callClaude<T = Result>(
         }
       }
     })
-    child.stderr!.on('data', (c: Buffer) => {
+    onText(child.stderr!, (c) => {
       stderr = (stderr + c).slice(-2000)
     })
     child.on('error', (e) => reject(e))

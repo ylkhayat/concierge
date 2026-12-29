@@ -25,6 +25,7 @@ import { transition } from './lifecycle.ts'
 import { dropStaleNext, restack } from './github.ts'
 import { shq } from './shell.ts'
 import { assertCommand, mayAuto } from './publish.ts'
+import { onText } from './chunks.ts'
 
 const run = promisify(execFile)
 // every command these tools run: one that would leave the machine asks the switch first (publish.ts), so an automatic one
@@ -1030,7 +1031,7 @@ function resolveOnce(dir: string, feedId: string, log: Log, extra: string, errs:
     children.set(`${feedId}:rebase`, child) // counts as a running job, so a restart waits for it
     let buf = '',
       signedOut = false
-    child.stdout.on('data', (c: Buffer) => {
+    onText(child.stdout, (c) => {
       buf += c
       const lines = buf.split('\n')
       buf = lines.pop()!

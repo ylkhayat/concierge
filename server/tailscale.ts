@@ -3,6 +3,7 @@
 // for an interactive sign-in and says where in its status (AuthURL), which onboarding shows as a button. No key in .env.
 import { execFile } from 'node:child_process'
 import { get as httpGet } from 'node:http'
+import { onText } from './chunks.ts'
 
 export type TsPeer = {
   HostName?: string
@@ -35,7 +36,7 @@ export async function tsStatus(): Promise<TsStatus | null> {
         (res) => {
           let body = ''
           res.setEncoding('utf8')
-          res.on('data', (d) => {
+          onText(res, (d) => {
             body += d
           })
           res.on('end', () => resolve(res.statusCode === 200 ? body : null))

@@ -22,6 +22,7 @@ import { fleet } from './fleet.ts'
 import { token } from './machines.ts'
 import { STATE_DIR } from './paths.ts'
 import { tailnetOwner } from './tailscale.ts'
+import { onText } from './chunks.ts'
 
 /** Ask this machine's Tailscale (the link's tailscaled, through the socket it shares), or undefined when there is none. */
 export function localApi<T>(path: string): Promise<T | undefined> {
@@ -32,7 +33,7 @@ export function localApi<T>(path: string): Promise<T | undefined> {
       (res) => {
         let body = ''
         res.setEncoding('utf8')
-        res.on('data', (d) => {
+        onText(res, (d) => {
           body += d
         })
         res.on('end', () => {

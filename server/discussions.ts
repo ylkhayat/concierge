@@ -18,6 +18,7 @@ import { addSpend, save as persist, state } from './store.ts'
 import { stale } from './live.ts'
 import { flowAsk, flowOf, type Picture } from './sequence.ts'
 import { cardOf, linesOf, placeOld, type Card, type Remark } from './card.ts'
+import { onText } from './chunks.ts'
 // One target's cards changed: only the pages showing that target read them again (live.ts). It said '/discussions',
 // and every open page read every card it had on screen again, for each chunk of a card being written anywhere.
 // (A page from before this matches the longer path the same way: by prefix.)
@@ -777,10 +778,10 @@ export function say(
   )
   let out = '',
     err = ''
-  child.stdout.on('data', (c: Buffer) => {
+  onText(child.stdout, (c) => {
     out += c
   })
-  child.stderr.on('data', (c: Buffer) => {
+  onText(child.stderr, (c) => {
     err = (err + c).slice(-400)
   })
   const began = Date.now()

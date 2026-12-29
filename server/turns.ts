@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { providerFor, spawnAgent, tokensOf, type ProviderId } from './providers.ts'
 import { graphql } from './github.ts'
 import { save, state, type Pr, addSpend } from './store.ts'
+import { onText } from './chunks.ts'
 
 export type TurnLine = { kind: 'changed' | 'held' | 'dropped'; text: string; who?: string; url?: string }
 export type Turn = { at: string; from: string; to: string; lines: TurnLine[]; costUsd: number }
@@ -102,7 +103,7 @@ function ask(
       { cwd: tmpdir(), purpose: 'small' },
     )
     let out = ''
-    child.stdout.on('data', (c: Buffer) => {
+    onText(child.stdout, (c) => {
       out += c
     })
     child.on('error', reject)

@@ -136,6 +136,7 @@ import {
 } from './orchestrator.ts'
 import { cancelled, paused, remember } from './sessions.ts'
 import { UNTRUSTED_ARGS } from '../untrusted.ts'
+import { onText } from '../chunks.ts'
 
 export const visualsKey = (pr: Pr) => `visuals:${pr.id}`
 /**
@@ -842,7 +843,7 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
     const t = performance.now()
     queueMicrotask(() => slow(`agent output ${o.key}`, t))
   })
-  child.stdout!.on('data', (chunk: Buffer) => {
+  onText(child.stdout!, (chunk) => {
     lastOut = Date.now()
     stalled = false
     buf += chunk
@@ -944,7 +945,7 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
       for (const a of parseLine(line)) note(o.key, a, false)
     }
   })
-  child.stderr!.on('data', (c: Buffer) => {
+  onText(child.stderr!, (c) => {
     stderr = (stderr + c).slice(-2000)
   })
   child.on('close', (code, signal) => {

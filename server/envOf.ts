@@ -2,6 +2,7 @@
 // Sentry's own event says it best (environment tag, app name); without a Sentry link, clear words in the ticket do.
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
+import { onText } from './chunks.ts'
 
 export type Env =
   | { env: 'prod' | 'dev'; source: 'sentry' | 'text'; detail: string }
@@ -73,7 +74,7 @@ export function sentryEnv(org: string, issue: string) {
           { cwd: tmpdir(), stdio: ['ignore', 'pipe', 'pipe'] },
         )
         let out = ''
-        child.stdout.on('data', (c: Buffer) => {
+        onText(child.stdout, (c) => {
           out += c
         })
         child.on('error', reject)
