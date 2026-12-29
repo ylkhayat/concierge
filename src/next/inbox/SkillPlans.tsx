@@ -18,7 +18,8 @@ import { plainClick } from './Rows.tsx'
 /** The ready plans and the news; undefined while reading (an error reads as none, so the inbox never waits on it). */
 export function useSkillLines(): ReadyView | undefined {
   const q = useApi<ReadyView>('/skills/ready')
-  return q.data ?? (q.error ? NONE : undefined)
+  // (a machine that follows one still on the version before gets an answer with no news)
+  return q.data ? { ...NONE, ...q.data } : q.error ? NONE : undefined
 }
 const NONE: ReadyView = { plans: [], news: [], budget: { usd: 0, spentUsd: 0 } }
 
