@@ -30,6 +30,11 @@ export async function openMachines(basic: boolean) {
   if (basic) await toLevel('advanced')
   dispatchEvent(new CustomEvent('concierge:settings', { detail: { page: 'machines' } }))
 }
+/** The same from the phone, whose app has no Settings: in the desktop's. */
+export async function openSetupOnPhone(s: SetupItem & { advanced?: boolean }) {
+  if (s.advanced) await toLevel('advanced')
+  location.assign(`/?desktop=1&settings=${s.page}${s.join ? '&sub=access' : ''}`)
+}
 /** Opens the page of Settings where it is put right (a machine that asks: the tab with who may open Concierge). */
 export async function openSetup(s: SetupItem & { advanced?: boolean }) {
   if (s.advanced) await toLevel('advanced') // (saved first: Settings reads the level again as it opens)

@@ -167,8 +167,8 @@ export function CalmLine({ scope }: { scope: Scope }) {
 }
 
 type Row = Item & { section: string; gone?: boolean }
-const placed = (i: Item): Row => ({ ...i, section: i.kind === 'setup' ? SETUP : i.group })
-const signalOf = (heading: string) => (heading === SETUP ? 'setup' : HEADING_SIGNAL[heading as GroupName])
+export const placed = (i: Item): Row => ({ ...i, section: i.kind === 'setup' ? SETUP : i.group })
+export const signalOf = (heading: string) => (heading === SETUP ? 'setup' : HEADING_SIGNAL[heading as GroupName])
 const asNow = (rows: Row[], now: Map<string, Item>) =>
   rows.map((r): Row => {
     const is = r.gone && now.get(r.key)

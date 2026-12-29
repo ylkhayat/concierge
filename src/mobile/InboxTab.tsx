@@ -3,20 +3,23 @@
 // they are: what is your move is open, the rest folded, each with its signal. A row has its one step as a button and
 // swipes left to be set aside or snoozed; a tap opens it. It holds still under a thumb: a row that was acted on says
 // so where it stands, and what the live lists would move waits until the list is left alone.
-import { AlarmClock, Archive, Check, ChevronRight, CircleEllipsis, Inbox as InboxIcon } from 'lucide-react'
+import { AlarmClock, Archive, Ban, Check, ChevronRight, CircleEllipsis, Inbox as InboxIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { HEADING_SIGNAL } from '../../shared/signals.ts'
+import { SETUP, setupRows } from '../../shared/setup.ts'
 import { wordOf, type GroupName } from '../../shared/workState.ts'
 import { ActBtn, Button } from '../design/Button.tsx'
 import { Count } from '../design/Count.tsx'
 import { Empty } from '../design/Empty.tsx'
 import { stateText } from '../design/StateMark.tsx'
+import { decideJoin } from '../settings/joins.ts'
+import { openSetupOnPhone, useSetup } from '../setup.ts'
+import { toast } from '../toast.ts'
 import { useSignal } from '../signals.ts'
 import { short } from '../time.ts'
 import { usePressed } from '../next/inbox/acts.ts'
 import { isLeft, snoozeChoices, untilSays, type Left } from '../next/inbox/away.ts'
 import { bringBack, broughtBack, forget, putAway, useLeft } from '../next/inbox/awayStore.ts'
-import { CalmLine, InboxSum } from '../next/inbox/Inbox.tsx'
+import { CalmLine, InboxSum, placed, signalOf } from '../next/inbox/Inbox.tsx'
 import { RowButton, useRowPublish } from '../next/inbox/RowButton.tsx'
 import { useHeldList } from '../next/inbox/useHeldList.ts'
 import { useItems } from '../next/inbox/useInbox.ts'
@@ -33,7 +36,6 @@ const HOLD_MS = 8000 // how long a touch, or a line that can be undone, keeps th
 
 /** The heading it was shown under stays its own until the list is let in; `gone`: it is in no list any more. */
 type Row = Item & { section: string; gone?: boolean }
-const placed = (i: Item): Row => ({ ...i, section: i.group })
 
 /** What a row's button does here. One that can do nothing now says why in a tooltip, which a thumb never sees: the
  *  item is opened in its place, and its page says it. */
@@ -93,6 +95,7 @@ function InboxRow({
                     wordOf(item.state) !== item.section && (
                       <b className={stateText(item.state.state)}>{wordOf(item.state)}</b>
                     ),
+                    item.kind === 'setup' && item.detail,
                     item.kind === 'stack' ? `stack of ${of.pr?.stack?.length}` : name,
                     short(item.at, now),
                   ]
@@ -103,29 +106,40 @@ function InboxRow({
         acts={
           over
             ? undefined
-            : [
-                {
-                  key: 'aside',
-                  label: 'Set aside',
-                  icon: Archive,
-                  tone: 'plain',
-                  run: () => void putAway(item, 'aside'),
-                },
-                {
-                  key: 'snooze',
-                  label: 'Snooze',
-                  icon: AlarmClock,
-                  tone: 'go',
-                  run: () => void putAway(item, snoozeChoices(new Date(now))[0]),
-                },
-              ]
+            : item.kind === 'setup' // (never put away)
+              ? of.setup?.join && [
+                  {
+                    key: 'deny',
+                    label: 'Deny',
+                    icon: Ban,
+                    tone: 'stop',
+                    run: () =>
+                      void decideJoin(of.setup!.join!.id, false).catch((e: Error) => toast(e.message, 'error')),
+                  },
+                ]
+              : [
+                  {
+                    key: 'aside',
+                    label: 'Set aside',
+                    icon: Archive,
+                    tone: 'plain',
+                    run: () => void putAway(item, 'aside'),
+                  },
+                  {
+                    key: 'snooze',
+                    label: 'Snooze',
+                    icon: AlarmClock,
+                    tone: 'go',
+                    run: () => void putAway(item, snoozeChoices(new Date(now))[0]),
+                  },
+                ]
         }
         act={
           <span className="ios-inbox-act">
             <span data-off={over ? '' : undefined}>
               {step.word === 'Open' && !pub ? (
                 // the row itself opens it: a button that says so on every row is one too many
-                <Tap className="ios-inbox-go" onClick={onOpen} aria-label={`Open ${name}`}>
+                <Tap className="ios-inbox-go" onClick={onOpen} aria-label={`Open ${name || item.title}`}>
                   <ChevronRight aria-hidden className="ios-chev" />
                 </Tap>
               ) : (
@@ -178,13 +192,18 @@ export function InboxTab({
   top: number
 }) {
   const read = useItems(),
+    setup = useSetup(),
     verbs = useVerbs(),
     left = useLeft(),
     { touched, onPointerDown } = useTouched()
   // where nothing needs you, with the numbers its sentence is made of, so it never says one thing and then another
   const said = useSignal('moving') !== undefined,
-    all = said || read?.some((i) => !i.away && isYours(i)) ? read : undefined
-  const live = all && [...inList(all).filter(isYours), ...closedGroups(all).flatMap((g) => g.items)].map(placed)
+    all = setup && (said || read?.some((i) => !i.away && isYours(i))) ? read : undefined
+  const live =
+    all &&
+    [...setupRows(setup ?? []), ...inList(all).filter(isYours), ...closedGroups(all).flatMap((g) => g.items)].map(
+      placed,
+    )
   const { held, letIn, bind } = useHeldList(live, '', left.size || touched ? HOLD_MS : undefined)
   const rows: Row[] = held.rows,
     away = all?.filter((i) => i.away) ?? []
@@ -200,9 +219,15 @@ export function InboxTab({
   })
   const many = new Set(all?.map((i) => i.repo).filter(Boolean)).size > 1
   const nameOf = (i: Item) => (many && i.lead.kind === 'pr' ? i.id.split('/').at(-1)! : i.ref)
-  const open = (i: Item) => () => onOpen(i.lead)
+  // what a row opens: its item; of Setup, the page of Settings where it is put right
+  const open = (i: Item) => () => {
+    const { kind, id } = i.lead
+    if (kind !== 'setup') return onOpen({ kind, id })
+    const s = setup?.find((x) => x.key === id)
+    if (s) void openSetupOnPhone(s)
+  }
   const sections = sectionsOf(rows),
-    yours = sections.filter((s) => isYours({ group: s.title as GroupName }))
+    yours = sections.filter((s) => s.title === SETUP || isYours({ group: s.title as GroupName }))
   return (
     <Screen
       name="Inbox"
@@ -217,7 +242,7 @@ export function InboxTab({
             <SkeletonGroup rows={2} />
             <SkeletonGroup rows={5} />
           </>
-        ) : !all.length ? (
+        ) : !all.length && !rows.length ? (
           <Empty
             icon={InboxIcon}
             className="py-16"
@@ -248,7 +273,7 @@ export function InboxTab({
                 head={
                   <>
                     {s.title}
-                    <Count name={HEADING_SIGNAL[s.title as GroupName]} className="ios-num" />
+                    <Count name={signalOf(s.title)} className="ios-num" />
                   </>
                 }
               >

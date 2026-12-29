@@ -5,6 +5,7 @@ import { after, before, test } from 'node:test'
 import type { PrView, TicketView } from '../../server/index.ts'
 import { signalsOf } from '../../server/signals.ts'
 import { closedGroups, entriesOf, inList, isYours, unitsOf } from '../../shared/inbox.ts'
+import { setupOf, type SetupItem } from '../../shared/setup.ts'
 import { drawer } from '../dev/drawn.ts'
 
 let app: Awaited<ReturnType<typeof drawer>>, tab: typeof app, parts: typeof app
@@ -50,14 +51,15 @@ const WORK = {
   ],
   tickets: [ticket('AC-1', 'needs-you')],
 }
-const reads = ({ prs, tickets }: { prs: PrView[]; tickets: TicketView[] }) => ({
+const reads = ({ prs, tickets }: { prs: PrView[]; tickets: TicketView[] }, setup: SetupItem[] = []) => ({
+  '/conditions': { setup, machines: [] },
   'live/prs': prs,
   'live/exec': { tickets },
-  'live/signals': signalsOf({ prs, tickets, runs: [], routed: [], now }),
+  'live/signals': signalsOf({ prs, tickets, setup, runs: [], routed: [], now }),
 })
 const nothing = () => {}
-const draw = (work: typeof WORK) =>
-  tab.draw('InboxTab', { now, onOpen: nothing, onMenu: nothing, onRefresh: nothing, top: 0 }, reads(work))
+const draw = (work: typeof WORK, setup?: SetupItem[]) =>
+  tab.draw('InboxTab', { now, onOpen: nothing, onMenu: nothing, onRefresh: nothing, top: 0 }, reads(work, setup))
 const words = (html: string) => html.replace(/<[^>]*>/g, '')
 /** The headings over the rows, each with its number. */
 const heads = (html: string) => [...html.matchAll(/class="[^"]*ios-group-h[^>]*>(.*?)<\/button>/gs)].map((m) => words(m[1])) // prettier-ignore
@@ -86,6 +88,25 @@ test('it lists what the shared rules list, under their headings, each with its s
   ])
   for (const i of open) assert.ok(html.includes(i.title), `${i.title} is a row`)
   for (const i of all.filter((i) => !open.includes(i))) assert.ok(!html.includes(i.title), `${i.title} is folded away`)
+})
+
+test('what is wrong with Concierge itself is first, under Setup: who asks to join with the code to compare', () => {
+  const join = { id: 'x1', name: 'mini-server', ip: '100.101.102.104', code: '4821', at }
+  const setup = setupOf([{ id: 'github', key: 'github', at, text: 'No answer for 9 minutes' }], [join])
+  const html = draw(WORK, setup)
+  assert.deepEqual(heads(html).slice(0, 2), ['Setup2', 'Ready to publish1'])
+  assert.match(words(html), /mini-server asks to join.*code 4821/s)
+  assert.match(html, /aria-label="Approve: mini-server asks to join"/)
+  assert.match(words(html), /GitHub does not sync.*No answer for 9 minutes/s)
+  // with no work at all it is still what the list has
+  assert.deepEqual(heads(draw({ prs: [], tickets: [] }, setup)), ['Setup2'])
+})
+
+test('an agent that stopped responding is under Needs you, with a button that asks it', () => {
+  const p = pr(8, 'preparing', { silent: { key: 'acme/app#8', since: at, did: 'pnpm test' }, flow: { state: 'x' } })
+  const html = draw({ prs: [p], tickets: [] })
+  assert.deepEqual(heads(html), ['Needs you1'])
+  assert.match(words(html), /Not responding.*Ask it/s)
 })
 
 test('a heading the shared rules gain is drawn, with its rows, though the phone never heard of it', async () => {
