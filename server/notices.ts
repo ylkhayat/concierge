@@ -5,7 +5,7 @@
 import type { Entry } from '../shared/inbox.ts'
 import type { SetupItem } from '../shared/setup.ts'
 import { isYours } from '../shared/inbox.ts'
-import { wordOf } from '../shared/workState.ts'
+import { PUBLISH_FAILED, wordOf } from '../shared/workState.ts'
 import type { RunRecord } from './runRecord.ts'
 
 export type Notice = {
@@ -26,7 +26,7 @@ const NEWS = new Set(['asks', 'silent', 'threads', 'toreview', 'cut', 'ci', 'fai
 /** How many threads its state speaks of. */
 const threads = (e: Entry) => Number(/\d+/.exec(e.state.note ?? '')?.[0] ?? 0)
 /** What Publish tried last did not go through (workState.ts says it in the note). */
-const publishFailed = (e: Entry) => e.state.state === 'publish' && /failed$/.test(e.state.note ?? '')
+const publishFailed = (e: Entry) => e.state.state === 'publish' && e.state.note === PUBLISH_FAILED
 const isHere = (e?: Entry) => !!e && !e.away && isYours(e)
 
 /** You started it: a run of a pull request's or a ticket's that Concierge did not start by itself, or any run you

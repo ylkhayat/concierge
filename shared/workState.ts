@@ -174,6 +174,9 @@ export type PrFacts = {
   silent?: Silent
 }
 
+/** What a Publish that did not go through leaves beside the word: the notice reads it (server/notices.ts). */
+export const PUBLISH_FAILED = 'the last try failed'
+
 /** Where a pull request stands. The server decided it (flow.ts); this gives its status the table's name. */
 export function stateOfPr(p: PrFacts): Standing {
   const { flow } = p,
@@ -188,8 +191,9 @@ export function stateOfPr(p: PrFacts): Standing {
   if (p.status === 'preparing' || flow.state === 'tool-running') return { state: 'working' }
   // the ledger, what the agent asks, what broke
   if (p.status === 'to-publish' || flow.state === 'fixed')
-    return flow.state === 'tool-failed'
-      ? { state: 'publish', note: p.op?.action === 'publish' ? 'the last try failed' : 'a tool run on it failed' }
+    // (read from the tool itself: with fixes held, the flow speaks of them and not of what failed)
+    return flow.state === 'tool-failed' || p.op?.state === 'failed'
+      ? { state: 'publish', note: p.op?.action === 'publish' ? PUBLISH_FAILED : 'a tool run on it failed' }
       : { state: 'publish', ...(sayHeld(p.held) && { note: sayHeld(p.held) }) }
   if (flow.state === 'asks') return { state: 'asks' }
   if (p.status === 'interrupted') return { state: 'cut' }

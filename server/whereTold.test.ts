@@ -17,6 +17,8 @@ const { config } = await import('./config.ts')
 const { transition } = await import('./lifecycle.ts')
 const { loadActivity } = await import('./runner.ts')
 const { state } = await import('./store.ts')
+const { ops } = await import('./actions.ts')
+const { noticesOf } = await import('./notices.ts')
 server.close()
 after(() => setTimeout(() => process.exit(process.exitCode ?? 0), 300).unref())
 
@@ -38,6 +40,20 @@ const pr = (number: number, more: object = {}) =>
     ...more,
   } as never)
 state.seeded = true
+/** What the Inbox lists, from the lists as the pages have them. */
+const listed = () => entriesOf(views(), buildTicketViews())
+const row = (key: string) => {
+  const e = listed().find((x) => x.key === key)
+  return e && [e.group, e.why]
+}
+/** What a change tells outside the page. */
+const toldBy = (change: () => void) => {
+  const at = () => ({ entries: listed(), setup: [], runs: structuredClone(Object.values(state.runs ?? {})) })
+  const was = at()
+  change()
+  return noticesOf(was, at()).map((n) => `${n.why}: ${n.title}`)
+}
+config.repos['o/r'] = '/nowhere'
 
 test('CI that turns red, then green, on a pull request of yours is in its Activity', async () => {
   const p = pr(1) as { ci?: object }
@@ -129,4 +145,16 @@ test('the list of alerts of before is dropped; what it said of two states that d
     'pr:acme/app#1': { title: 'one', updates: [{ text: 'its run ended' }] },
   })
   assert.deepEqual(conditions().map((c) => [c.id, c.title, c.text]), [['state-differed', 'a and b held different states', 'kept as before-replace-1']]) // prettier-ignore
+})
+
+test('a Publish that failed is on its row and is told, though its fixes still wait; another tool that failed is not told as one', () => {
+  pr(5)
+  state.fixes = { ...state.fixes, f5: { id: 'f5', pr: 'o/r#5', state: 'pending', at: '2026-01-10T12:00:00Z', files: [], patch: '' } as never } // prettier-ignore
+  assert.deepEqual(row('pr:o/r#5'), ['Ready to publish', 'Ready to publish · 1 fix'])
+  const op = (action: string) => ops.set('o/r#5', { action, label: 'x', state: 'failed', at: '2026-01-10T12:01:00Z' } as never) // prettier-ignore
+  assert.deepEqual(toldBy(() => op('smart-rebase')), []) // prettier-ignore
+  assert.deepEqual(row('pr:o/r#5'), ['Ready to publish', 'Ready to publish · a tool run on it failed'])
+  assert.deepEqual(toldBy(() => op('publish')), ['failed: #5: Publish failed']) // prettier-ignore
+  assert.deepEqual(row('pr:o/r#5'), ['Ready to publish', 'Ready to publish · the last try failed'])
+  ops.delete('o/r#5')
 })
