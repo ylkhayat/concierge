@@ -712,6 +712,14 @@ export const SCREENS = [
   // on it), an organization's (no health: usage and the model's suggestions), a change across skills
   ['views', 'skills-skill', '/skills?skill=review-pr', 'developer'],
   ['views', 'skills-review', '/skills?skill=ship-tickets', 'developer'],
+  // one with nothing proposed, as most are
+  [
+    'views',
+    'skills-plain',
+    '/skills?skill=ai-ethics',
+    'developer',
+    [{ there: '.shell-main', says: 'No change proposed' }],
+  ],
   ['views', 'skills-org', '/skills?skill=release-notes', 'developer'],
   ['views', 'skills-change', '/skills?change=crit1', 'developer'],
   // a source's skills read as one set: the structure proposed (its row in the list opens it)

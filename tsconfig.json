@@ -14,5 +14,5 @@
     "lib": ["es2023", "dom", "dom.iterable"],
     "types": ["node", "vite/client"]
   },
-  "include": ["server", "src", "shared"]
+  "include": ["server", "src", "shared", "dev/preview/mock/*.ts"]
 }

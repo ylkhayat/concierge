@@ -14,6 +14,7 @@ import { listsOf, mockOf, nothing, runningOf } from './mock/empty.mjs'
 import { plan, epics, big, setupMock } from './mock/plans.mjs'
 import { changeMock, changeDetailOf } from './mock/skillChange.mjs'
 import { setupSkills } from './mock/skills.mjs'
+import { skillDetail } from './mock/skillDetail.ts'
 import { analyseReviewPr, REVIEW_KEY, TESTED } from './mock/reviewPr.mjs'
 import { addRunTask, analyseRunTask, RUN_TASK } from './mock/runTask.mjs'
 import { fixRef } from '../../server/skillChangeCheck.ts'
@@ -3761,7 +3762,13 @@ const mock = http
       }
       if (d) return json(res, d)
       const r = healthMock.view.skills.find((x) => x.key === k)
-      return json(res, { key: r?.key, name: r?.name, place: r?.place, owned: false, tokens: r?.tokens, findings: [] })
+      if (!r) return json(res, { error: `No skill ${k}` }, 404)
+      const said = Object.values(healthMock.details).flatMap((x) => x.findings)
+      const place = healthMock.view.places.find((x) => x.key === r.place)
+      return json(
+        res,
+        skillDetail(r, place, (rule) => said.find((f) => f.rule === rule)?.ruleWhy ?? ''),
+      )
     }
     if (p === '/skills/view' && process.env.MOCK_SKILLS !== 'fail') {
       const day = (i) => new Date(Date.now() - i * 86400_000).toISOString().slice(0, 10),

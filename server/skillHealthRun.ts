@@ -1540,7 +1540,7 @@ export type HealthView = ReturnType<typeof healthView>
 export async function healthDetail(key: string, s: Store = healthStore()) {
   const sk = s.skills[key]
   if (!sk) throw new Error(`No skill ${key}`)
-  const p = s.proposals[key]
+  const p = s.proposals[key] as Proposal | undefined // (most skills have none, and the page is told so)
   const place = s.places.find((x) => x.key === sk.place)
   // the files the pending change touches, before and after the edits taken: the diff's context and its whole-file view
   const touched = new Set(p?.status === 'pending' && !p.stale ? p.hunks.map((h) => h.file) : [])

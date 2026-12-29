@@ -41,6 +41,15 @@ test('the demo builds, and its mock answers the page with no server and no Node'
       await import('./boot.mjs')
       const answer = await fetch('/api/skills')
       globalThis.Buffer = Buffer // and to read an answer
+      // every skill it lists opens: its page reads these lists, and one missing took the whole of Skills down
+      const { skills } = await (await fetch('/api/skills/health')).json()
+      const broken = []
+      for (const { key } of skills) {
+        const d = await (await fetch('/api/skills/health/skill?key=' + encodeURIComponent(key))).json()
+        const lacks = ['versions', 'files', 'findings', 'measured'].filter((f) => !Array.isArray(d[f]))
+        if (d.key !== key || lacks.length) broken.push(key + ' has no ' + (lacks.join(', ') || 'page'))
+      }
+      if (!skills.length || broken.length) throw new Error('skills that do not open: ' + broken.join('; '))
       stdout.write(await answer.text(), () => exit(0))`,
     )
     const r = spawnSync(process.execPath, [join(out, 'page.mjs')], { encoding: 'utf8', timeout: 30_000 })
