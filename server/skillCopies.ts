@@ -7,6 +7,9 @@
 //           source; a link into an old clone is pointed there instead
 //   ahead   it has text the history never had: those files go to the source as a pull request first (commitFiles, the
 //           publish switch applies); once that PR is merged or closed, the entry is settled as above
+// Your ~/.claude may be shared with a container whose home has another path: a link is written relative to the home, so it
+// holds on both sides, and one that leads outside the home and can't be seen from here is left alone (it may well be
+// there on the other side).
 // Never touched: an entry (or the clone a link points into) with uncommitted changes in a git working tree that is not
 // Concierge's, said instead; anything outside those two folders; skills of sources you don't own.
 import {
@@ -156,6 +159,12 @@ async function asideFor(kind: 'skills' | 'commands', name: string) {
     : at
 }
 
+/** What a link at `entry` says to lead to `target`: relative when both are in the home, wherever that home is mounted. */
+export function linkText(target: string, entry: string, home = homedir()) {
+  const inHome = (p: string) => p.startsWith(`${home}/`)
+  return inHome(target) && inHome(entry) ? relative(dirname(entry), target) : target
+}
+
 export type SettleCtx = {
   read: (dir: string) => Promise<SkillFile[]> // a skill's text files (skillHealthRun.ts readSkill)
   prState: (url: string) => Promise<PrState | undefined> // what GitHub says of a PR (undefined: could not tell)
@@ -208,29 +217,36 @@ export async function settleOwnCopies(ps: Place[], s: Store, ctx: SettleCtx): Pr
         continue
       const link = st.isSymbolicLink()
       const real = await realpath(it.entry).catch(() => undefined)
+      const says = link ? await readlink(it.entry).catch(() => '') : ''
       if (link && real && real === (await realpath(it.target).catch(() => it.target))) {
+        // written with this home's own path, by an earlier version: it led nowhere on the other side
+        if (says === it.target && says !== linkText(it.target, it.entry)) {
+          await unlink(it.entry)
+          await symlink(linkText(it.target, it.entry), it.entry)
+        }
         // linked: kept as it was said (put aside, moved), or linked
         if (was && ['aside', 'repointed', 'linked'].includes(was.fate)) kept.add(key)
         else put({ fate: 'linked' })
         continue
       }
-      const to = link ? resolve(dirname(it.entry), await readlink(it.entry).catch(() => '')) : it.entry
+      const to = link ? resolve(dirname(it.entry), says) : it.entry
       // the link: pointed at the source's clone; a folder or file of yours: put aside first, then linked
       const settle = async () => {
         if (link) {
           await unlink(it.entry)
-          await symlink(it.target, it.entry)
+          await symlink(linkText(it.target, it.entry), it.entry)
           put({ fate: 'repointed', was: tilde(to) })
           noteSync(url, `${it.name}: your link now points at ${p.label}`)
         } else {
           const away = await asideFor(it.kind, it.name)
           await move(it.entry, away)
-          await symlink(it.target, it.entry)
+          await symlink(linkText(it.target, it.entry), it.entry)
           put({ fate: 'aside', aside: tilde(away) })
           noteSync(url, `${it.name}: your old copy was put aside and linked to ${p.label}`)
         }
         changed = true
       }
+      if (link && !real && !to.startsWith(`${homedir()}/`)) continue // not seen from here: yours, left as it is
       if (link && !real) {
         await settle() // a link to nothing: nothing to keep
         continue
