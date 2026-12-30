@@ -15,7 +15,7 @@ Say what an attacker can do, how to reproduce it, and which version you run (Set
 - An agent getting out of [the sandbox](docs/sandbox.md), or a review run of someone else's pull request reading secrets it is not given.
 - Keys that end up where they should not: logs, the page, a backup that is not encrypted, another machine that was not let in.
 
-Known and documented, so not a vulnerability by itself: keys are plain text on your own disk, and an agent working on your own code runs as you and can read them ([what to be careful with](README.md#where-your-data-lives-and-what-to-be-careful-with)); listening beyond your machine with no password, which you have to switch on.
+Known and documented, so not a vulnerability by itself: keys are plain text on your own disk, and an agent working on your own code runs as you and can read them ([what to be careful with](docs/your-data.md#what-to-be-careful-with)); listening beyond your machine with no password, which you have to switch on.
 
 ## What to expect
 

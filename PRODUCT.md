@@ -26,12 +26,12 @@ Success means:
 
 ## Positioning
 
-It brings the tools already in use together and replaces none of them: reviews still written in crit, Claude Code / Codex / Copilot / Llama still do the work, GitHub and Linear stay the source of truth. What it owns is the drive: every item moves itself to ready on the server, fixes and drafted replies are records Concierge holds (a fix ledger, a reply ledger), and one Publish lands them. Agents never push, post, rebase or merge; Concierge does, once, when the person says so. It runs on the person's own machines, not a hosted service.
+It brings the tools already in use together and replaces none of them: Claude Code / Codex / Copilot / Llama still do the work, GitHub and Linear stay the source of truth. What it owns is the drive: every item moves itself to ready on the server, fixes and drafted replies are records Concierge holds (a fix ledger, a reply ledger), and one Publish lands them. Agents never push, post, rebase or merge; Concierge does, once, when the person says so. It runs on the person's own machines, not a hosted service.
 
 ## Operating Context
 
 - Used both ways: a tab open all day beside the editor, glanced at between tasks to see what needs a decision; and dedicated sessions to clear reviews and publish stacks. Plus the phone, for quick decisions when away.
-- Sits alongside GitHub, Linear, crit, Claude Code and other agent CLIs, Docker, Tailscale.
+- Sits alongside GitHub, Linear, Claude Code and other agent CLIs, Docker, Tailscale.
 - Views on the rail: Review, Ship, Plans, Map, Standup, Running, Settings. Roles: Developer, Product, Design.
 - Long-running, asynchronous work: runs, jobs, watches, background work across several machines.
 

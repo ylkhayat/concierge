@@ -6,7 +6,7 @@ Thanks for looking. This is what you need to change something and get it merged.
 
 ```bash
 pnpm install
-pnpm dev          # the server and the page, against your own GitHub and Linear (see README → Install)
+pnpm dev          # the server and the page, against your own GitHub and Linear (see docs/reference.md)
 ```
 
 To work on the page without any account or agent, use the preview: a mock server with made-up pull requests and tickets.
