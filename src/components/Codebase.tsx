@@ -678,14 +678,15 @@ function Map_({
     shell.current = m.parentElement
     const side = m.previousElementSibling as HTMLElement | null
     // one repository has nothing to choose from: no column for it, the map takes the width (the shell draws it at 1100px and up)
-    if (single && side) side.style.display = 'none'
-    const f = () => setShellList(!!side && side.style.display !== 'none' && getComputedStyle(side).display !== 'none')
+    // (`hidden` is the shell's word for a list put away: the map's own column goes with it, shell.css)
+    if (single) side?.classList.add('hidden')
+    const f = () => setShellList(!!side && getComputedStyle(side).display !== 'none')
     f()
     const ro = new ResizeObserver(f)
     if (m.parentElement) ro.observe(m.parentElement)
     return () => {
       ro.disconnect()
-      if (side) side.style.display = ''
+      side?.classList.remove('hidden')
     }
   }, [true, single])
   const own = !shellList && repos.length > 1

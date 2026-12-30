@@ -1252,11 +1252,12 @@ export function Blueprint({
           : 'clamp(24rem, calc(100dvh / var(--z, 1) - 17.5rem), 64rem)',
       }}
     >
-      {/* a phone or a tablet has no room for the list beside the board: the board alone (Components lists them, a tab away) */}
+      {/* a phone or a tablet has no room for the list beside the board: the board alone (Components lists them, a tab away).
+          (the `design` box is there only where the page's own list stands beside it, Nav.tsx) */}
       <aside
         aria-label="Components"
         inert={!!open}
-        className="flex w-56 shrink-0 flex-col border-r border-line @max-wide/design:hidden"
+        className="hidden w-56 shrink-0 flex-col border-r border-line @mid/design:flex"
       >
         <SearchField
           look="ghost"

@@ -11,7 +11,7 @@ const tokens = read('../../design/tokens.css'),
   dock = bare(read('./dock.css'))
 const px = (name: string) => Number(tokens.match(new RegExp(`${name}:\\s*([\\d.]+)px`))?.[1])
 const rule = (css: string, sel: string) =>
-  css.match(new RegExp(`(?:^|})\\s*${sel.replace(/[.[\]'=*>:(),-]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
+  css.match(new RegExp(`(?:^|})\\s*${sel.replace(/[.[\]'=*+>:(),-]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
 
 test('the box has ONE place in a window: the same with a list beside the row as with none', () => {
   // 1440 wide, a 56px rail, the 360px list column: the box is centred in what is right of the list on every page
@@ -87,6 +87,19 @@ test('a list with a pane: only its list column is wider, so by the same rule the
   assert.doesNotMatch(shell, /\.shell\[[^{]*\.pv[^{]*\{\s*--shell-list/)
   // 1440 wide: a list of 747 beside a pane of 637, and the box is in the pane, a narrow room's gutter off each side
   assert.deepEqual(standOf(1384, 747), { x: 763, w: 605 })
+})
+
+test('a list a page draws itself runs to the foot of the window, beside the box, as the shell’s own does', () => {
+  // (it ended where the chat box starts: rows cut in half over an empty band)
+  const own = rule(shell, '.own-list > .shell-list')
+  assert.match(own, /grid-area:\s*1 \/ 1 \/ 3 \/ 2/) // both rows: beside the page, and beside the box
+  assert.match(own, /padding-bottom:\s*var\(--desk-room\)/) // less the agents' line at its foot
+  assert.match(rule(shell, '.own-list > .shell-list + *'), /grid-area:\s*1 \/ 2 \/ 2 \/ 3/) // the page: over the box
+  // a page with room for its list beside it hands it to that column: none has a width of its own for it
+  for (const f of ['../../components/SkillsWorkspace.tsx', '../../designmode/Nav.tsx', '../NextApp.tsx'])
+    assert.match(read(f), /beside \? 'own-list'/, f)
+  // Plans' list is narrower, in a box that measures itself: it reaches down by the box's row
+  assert.match(bare(read('../../plans/planboard.css')), /\.plan-listcol \{\s*height: calc\(100% \+ var\(--dock-h\)\)/)
 })
 
 test('nothing places the box by script: no stage marker in a page, no placement variable in a stylesheet', () => {

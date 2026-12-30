@@ -74,21 +74,6 @@
 .dm-board {
   background: transparent;
 }
-/* Skills: where the list stands beside the item, its hairline goes on down through the dock's row (the shell's grid
-   puts that row under the page), at the border's own place and colour */
-.sk-aside[data-beside] {
-  position: relative;
-}
-.sk-aside[data-beside]::after {
-  content: '';
-  position: absolute;
-  top: 100%;
-  right: -1px;
-  width: 1px;
-  height: var(--dock-h);
-  background: var(--line);
-  pointer-events: none;
-}
 /* Skills: every section starts and ends on the page's own edges (the title's), so a card's padding is not a second edge */
 .sk-page .card {
   padding-inline: 0;
@@ -111,11 +96,15 @@
   flex-direction: column;
 }
 .sk-over {
-  grid-template-rows: auto minmax(12rem, 1fr) auto;
+  grid-template-rows: auto minmax(min-content, 1fr) auto;
 }
-/* the rows share the room the page's grid gives the lists (at least 12rem): never taller, so nothing runs under the chart */
+/* the rows share the room the page's grid gives the lists, and each has at least its label, a row and "N more" whole (in a
+   short window the page scrolls); its size is the room's, never its rows', so nothing runs under the chart */
 .sk-lists {
-  grid-auto-rows: minmax(0, 1fr);
+  grid-auto-rows: minmax(calc(var(--row-h-sm) * 2 + var(--row-h) + var(--s-1)), 1fr);
+}
+.sk-lists > .sk-list {
+  contain: size;
 }
 /* two columns: the four lists two by two; four columns from ultra (SkillsWorkspace.tsx) */
 .sk-lists > .sk-list {

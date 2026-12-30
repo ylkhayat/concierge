@@ -24,7 +24,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Advice, Installed, SkillRow, Source } from '../../server/skills.ts'
 import { api, param } from '../lib.ts'
 import type { Say } from '../toast.ts'
-import { BESIDE, LIST_W, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
+import { BESIDE, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
 import { refresh, useApi } from '../query.ts'
 import { ROLES, useJoined, type Role, type RolesView } from '../role.ts'
 import { Slot } from '../design/Slot.tsx'
@@ -624,12 +624,8 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
   const watch = [...counted.health.values()].filter(waits).length + (counted.hv?.held.length ?? 0)
 
   return (
-    <div ref={root} className="flex h-full min-h-0 flat">
-      <aside
-        style={beside ? LIST_W : undefined}
-        data-beside={beside ? '' : undefined}
-        className={`sk-aside flex shrink-0 flex-col border-r border-line ${beside ? '' : pane === 'list' ? 'w-full' : 'hidden'}`}
-      >
+    <div ref={root} className={`h-full min-h-0 flat ${beside ? 'own-list' : 'flex'}`}>
+      <aside className={beside ? 'shell-list' : pane === 'list' ? 'flex w-full shrink-0 flex-col' : 'hidden'}>
         <PageHead
           name="Skills"
           sub={

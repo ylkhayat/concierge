@@ -117,10 +117,33 @@
 .list-page {
   padding-bottom: calc(var(--dock-grow) + var(--dock-over));
 }
-/* a list of the page's own, inside `main` (the repositories beside the map): the same column */
-.shell-main .shell-list {
-  flex: none;
-  width: var(--shell-list);
+/* A PAGE WITH A LIST OF ITS OWN (Skills, Design, the repositories beside the map): the same column as the shell's list,
+   down to the window's foot. The page takes the body's rows and columns and hands them on (subgrid) to the box that holds
+   the list and what is open beside it (`.own-list`), so the list stands in `list` beside the chat box, and only what is
+   open ends where the chat box starts. (Not a page put away behind Settings: it is still mounted) */
+.shell-main:has(> .shell-page:not(.hidden) > .own-list) {
+  grid-area: 1 / list-start / 3 / main-end;
+}
+.shell-main:has(> .shell-page:not(.hidden) > .own-list),
+.shell-page:not(.hidden):has(> .own-list),
+.own-list {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+}
+.shell-main > .shell-page:has(> .own-list),
+.shell-page > .own-list {
+  grid-area: 1 / 1 / -1 / -1;
+}
+.own-list > .shell-list {
+  grid-area: 1 / 1 / 3 / 2;
+  padding-bottom: var(--desk-room);
+}
+.own-list > .shell-list + * {
+  grid-area: 1 / 2 / 2 / 3;
+}
+.own-list > .shell-list.hidden + * {
+  grid-area: 1 / 1 / 2 / 3; /* (nothing to choose from: one repository) */
 }
 /* behind Settings the list stays mounted (its rows where they were) but is not drawn: Settings takes the content area
    (`hidden` alone loses to the display above, which is unlayered) */
@@ -202,12 +225,16 @@
   ); /* (in the middle of its row; the same place with no list) */
 }
 .shell:is([data-arr='wide'], [data-arr='ultra'])
-  .shell-body[data-listed]
-  > .shell-list:not(.hidden)
-  ~ .dock-row
+  .shell-body:is(
+    [data-listed]:has(> .shell-list:not(.hidden)),
+    :has(> .shell-main > .shell-page:not(.hidden) > * > :is(.shell-list:not(.hidden), .plan-listcol))
+  )
+  > .dock-row
   > .dock-watch[data-desk] {
   display: flex;
-  width: calc(100% - 1px); /* (less the column's own hairline) */
+  width: calc(
+    var(--desk-w, 100%) - 1px
+  ); /* (less the column's own hairline; a narrower list says its width, dock.css) */
   max-width: none;
   height: var(--desk-room);
   bottom: 0;

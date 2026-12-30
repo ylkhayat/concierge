@@ -5,7 +5,7 @@ import type { Activity } from '../../server/runner.ts'
 import type { DesignView } from '../modes.ts'
 import { useApi } from '../query.ts'
 import { inSettings } from '../copy.ts'
-import { BackLead, BESIDE, LIST_W, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
+import { BackLead, BESIDE, PageHead, useBoxWidth, useRowKeys } from '../next/kit/PageHead.tsx'
 import { Button } from '../design/Button.tsx'
 import { Dot } from '../design/Dot.tsx'
 import { Empty as KitEmpty } from '../design/Empty.tsx'
@@ -96,12 +96,8 @@ export function DesignWorkspace({
     `${block ? 'block' : 'flex gap-2'} px-5 py-2 text-left ${on ? 'bg-accent-soft/50' : 'hover:bg-hover'}`
   useRowKeys(root, !beside && !listing && current ? () => setListing(true) : undefined)
   return (
-    <div ref={root} className="@container/design flex h-full min-h-0">
-      <nav
-        aria-label="Design"
-        style={beside ? LIST_W : undefined}
-        className={`${beside ? 'flex' : listing ? 'flex w-full' : 'hidden'} shrink-0 flex-col border-r border-line`}
-      >
+    <div ref={root} className={`h-full min-h-0 ${beside ? 'own-list' : 'flex'}`}>
+      <nav aria-label="Design" className={beside ? 'shell-list' : listing ? 'flex w-full shrink-0 flex-col' : 'hidden'}>
         <PageHead
           name="Design"
           sub={
@@ -263,7 +259,9 @@ export function DesignWorkspace({
           ) : undefined
         }
       >
-        <div className={`min-w-0 flex-1 flex-col ${beside || !listing ? 'flex' : 'hidden'}`}>
+        <div
+          className={`min-h-0 min-w-0 flex-1 flex-col ${beside ? '@container/design flex' : listing ? 'hidden' : 'flex'}`}
+        >
           {current && (
             <Button
               variant="bare"

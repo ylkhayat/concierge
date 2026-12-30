@@ -1104,7 +1104,7 @@ export function NextApp() {
                   ) : dest === 'design' ? (
                     <DesignLive view={designView} selected={selected} onSelect={select} focus={focus} toast={toast} />
                   ) : codebaseRepo ? (
-                    <div className="flex min-h-0 flex-1">
+                    <div className={`min-h-0 flex-1 ${beside ? 'own-list' : 'flex'}`}>
                       {beside && (
                         <aside className="shell-list">
                           <h1 className="list-head type-heading">Repositories</h1>

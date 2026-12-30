@@ -218,5 +218,3 @@ export function useBoxWidth(box: { current: HTMLElement | null }) {
 /** The width of a view's own box from which its list sits beside its item: where the shell is at `wide` and has its own
  *  list column (design/bands.ts: the band less the rail, from the tokens). Under it the list is a pane of its own. */
 export const BESIDE = SHELL_WIDE
-/** The list column's width, as the inbox's. */
-export const LIST_W = { width: 'clamp(320px, 28%, 400px)' }
