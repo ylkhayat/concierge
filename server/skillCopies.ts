@@ -29,6 +29,7 @@ import { STATE_DIR } from './paths.ts'
 import { mayAuto } from './publish.ts'
 import { noteSync, sourceSlug } from './setup.ts'
 import { commitFiles, editClone, tryRun } from './skillCommit.ts'
+import { saysGenerated, withoutCopies } from './skillCopied.ts'
 import { hashOf, type SkillFile } from './skillHealth.ts'
 import { HEALTH_DIR, type CopySettle, type Place, type Store } from './skillHealthStore.ts'
 import type { PrState } from './skillLanding.ts'
@@ -202,6 +203,9 @@ export async function settleOwnCopies(ps: Place[], s: Store, ctx: SettleCtx): Pr
       }
       const st = await lstat(it.entry).catch(() => undefined)
       if (!st) continue // not in your ~/.claude: nothing to settle (and nothing is added there)
+      // a generated skill: the tool that publishes it links it where its own text is; neither moved nor sent back here
+      if (it.kind === 'skills' && saysGenerated(await readFile(join(it.target, 'SKILL.md'), 'utf8').catch(() => '')))
+        continue
       const link = st.isSymbolicLink()
       const real = await realpath(it.entry).catch(() => undefined)
       if (link && real && real === (await realpath(it.target).catch(() => it.target))) {
@@ -253,7 +257,7 @@ export async function settleOwnCopies(ps: Place[], s: Store, ctx: SettleCtx): Pr
         })
         continue
       }
-      const fresh = newFiles(files, history)
+      const fresh = newFiles(withoutCopies(files), history) // (an old copy of a guide is no edit of yours)
       if (!fresh.length) {
         await settle()
         continue

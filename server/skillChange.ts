@@ -5,6 +5,7 @@
 // it. The owner takes or skips each edit and each whole skill, redrafts with a note (the drafts are kept), and lands it
 // as one commit or PR per source repository through the publish gate. A change goes stale when one of its skills
 // changes upstream. Kept in the skill health store (`changes`), apart from the per-skill proposals.
+import { existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -44,6 +45,7 @@ import {
   type Draft,
   type RefAt,
 } from './skillChangeCheck.ts'
+import { copiedIn, GUIDES_NOTE, hasCopies, saysGenerated } from './skillCopied.ts'
 import { onText } from './chunks.ts'
 
 const CHANGES_DIR = join(STATE_DIR, 'skill-changes')
@@ -228,8 +230,32 @@ async function scratchOf(p: Place, at: string): Promise<Scratch> {
 }
 const show = (dir: string, base: string, path: string) =>
   tryRun('git', ['-C', dir, 'show', `${base}:${path}`], { timeout: 20_000 }).then((r) => (r.ok ? r.stdout : undefined))
-/** What the draft did to one scratch clone: every changed file (inside its skills folder), both sides. */
-async function diffOf(sc: Scratch): Promise<ChangeFile[]> {
+/** The guides each skill of a scratch clone copies from other repositories, and the skills a tool generates. */
+async function elsewhereIn(sc: Scratch) {
+  const tree = await lsTree(sc)
+  const by = new Map<string, string[]>()
+  for (const p of tree) {
+    const at = p.indexOf('/')
+    if (at > 0) by.set(p.slice(0, at), [...(by.get(p.slice(0, at)) ?? []), p.slice(at + 1)])
+  }
+  const generated: string[] = []
+  const guides: string[] = []
+  for (const [skill, paths] of by) {
+    if (paths.includes('SKILL.md') && saysGenerated(await show(sc.dir, sc.base, join(sc.rel, skill, 'SKILL.md'))))
+      generated.push(skill)
+    if (hasCopies(paths.map((path) => ({ path })))) guides.push(skill)
+  }
+  /** Whether a draft may not touch this path: a skill deleted whole takes its copied guides with it. */
+  const kept = (path: string, there: (path: string) => boolean) => {
+    const skill = path.slice(0, path.indexOf('/'))
+    if (generated.includes(skill)) return true
+    return there(`${skill}/SKILL.md`) && copiedIn(by.get(skill) ?? [])(path.slice(skill.length + 1))
+  }
+  return { generated, guides, kept }
+}
+/** What the draft did to one scratch clone: every changed file (inside its skills folder), both sides. What is written
+ *  elsewhere is put back as it was, and named in `back`. */
+async function diffOf(sc: Scratch, back: string[]): Promise<ChangeFile[]> {
   // a new skill in a source whose .gitignore lists the skills it ships: named there first, or git leaves it out
   const hidden = (
     await tryRun(
@@ -250,9 +276,16 @@ async function diffOf(sc: Scratch): Promise<ChangeFile[]> {
     .filter(Boolean)
   const out: ChangeFile[] = []
   const odd: string[] = []
+  const { kept } = await elsewhereIn(sc)
   for (const l of list) {
     const [st, path] = l.split('\t')
     const inside = sc.rel ? relative(sc.rel, path) : path
+    if (kept(inside, (p) => existsSync(join(sc.skills, p)))) {
+      if (st === 'A') await git(sc.dir, ['rm', '-q', '-f', '--', path])
+      else await git(sc.dir, ['checkout', '-q', sc.base, '--', path])
+      back.push(inside)
+      continue
+    }
     // every file the draft touches is part of it, whatever its name (a script with no extension, a stylesheet): left
     // out, a moved skill reached its pull request without it. Read as text; one that is not text can't be carried
     const before = st === 'A' ? undefined : await show(sc.dir, sc.base, path)
@@ -376,6 +409,8 @@ export function promptOf(p: {
   redraft?: boolean
   left?: string[] // a redraft: the draft's files main changed in the same lines since, as main has them now
   sources: { folder: string; label: string; skills: string; list: { name: string; tokens: number }[] }[]
+  generated?: string[] // skills a tool publishes whole
+  guides?: string[] // skills that keep guides copied from other repositories
 }) {
   const contracts = CONTRACTS.map(
     (c) =>
@@ -393,6 +428,10 @@ export function promptOf(p: {
     `Each folder here is a git checkout of one skill source:\n${p.sources.map((s) => `- ${s.folder}/ (${s.label}; skills in ${s.folder}/${s.skills || '.'})`).join('\n')}`,
     `The skills (tokens a load):\n${p.sources.map((s) => `${s.label}: ${s.list.map((x) => `${x.name} ${kTok(x.tokens)}`).join(', ')}`).join('\n')}`,
     `The formats Concierge reads from runs:\n${contracts}`,
+    p.generated?.length
+      ? `Leave ${p.generated.join(', ')} as it is: a tool generates it and publishes it whole, so an edit is lost.`
+      : '',
+    ...(p.guides ?? []).map((g) => `${g}: ${GUIDES_NOTE}`),
     'Edit the files in place. A new skill is a folder with SKILL.md (frontmatter name and description). Move scripts and references with git mv, and update every path to them. Delete what goes. Do not commit or push, and touch nothing outside these folders.',
     'End with one line of JSON: {"title": "<3 to 6 words>", "summary": "<one or two sentences>", "dropped": ["<the first words of each passage you removed on purpose without moving it>"]}',
   ]
@@ -548,6 +587,8 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
       c.focus,
     )
     const kept = keptApart(s)
+    const apart = await Promise.all(scs.map(elsewhereIn))
+    const back: string[] = [] // what the agent changed that is written elsewhere: put back
     const r = rebase
       ? clashes.length
         ? await agent({
@@ -574,6 +615,8 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
               skills: sc.rel,
               list: names.filter((k) => k.place === sc.place.key).map((k) => ({ name: k.name, tokens: k.tokens })),
             })),
+            generated: apart.flatMap((a) => a.generated),
+            guides: apart.flatMap((a) => a.guides),
           }),
         })
     for (const x of clashes)
@@ -584,7 +627,7 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
     const trees: Record<string, string[]> = {}
     const texts: Record<string, { path: string; text: string }[]> = {}
     for (const sc of scs) {
-      const files = await diffOf(sc)
+      const files = await diffOf(sc, back)
       const mine = groupBySkill(sc.place.key, files)
       for (const sk of mine) sk.skillHash = s.skills[`${sc.place.key}/${sk.name}`]?.hash
       skills.push(...mine)
@@ -608,6 +651,10 @@ export async function draft(id: string, note: string | undefined, s: Store = hea
         for (const h of sk.hunks) h.decision = was.get(`${sk.source}/${sk.name}\n${editKey(h)}`) ?? h.decision
       }
     }
+    if (!skills.length && back.length)
+      throw new Error(
+        `Only files written elsewhere would change (${back.slice(0, 3).join(', ')}${back.length > 3 ? '…' : ''}): change them at their source`,
+      )
     if (!skills.length)
       throw new Error(`The agent changed nothing${r.text ? `: ${answerOf(r.text).summary ?? ''}` : ''}`)
     const installed = new Set([

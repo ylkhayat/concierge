@@ -41,7 +41,10 @@ export const planWaits = (p: Proposal | undefined, hash?: string) =>
 export function pickAuto(
   s: Store,
   costs: Map<string, number>,
-  o: { left: number; canAnalyse: (p: Proposal | undefined, hash?: string) => { ok: boolean } },
+  o: {
+    left: number
+    canAnalyse: (p: Proposal | undefined, hash?: string, generated?: boolean) => { ok: boolean }
+  },
 ) {
   const owned = new Set(s.places.filter((p) => p.kind === 'source' && p.owned).map((p) => p.key))
   const done = s.auto?.done ?? {}
@@ -53,7 +56,7 @@ export function pickAuto(
         x.monthlyUsd > 0 &&
         done[x.key] !== x.hash &&
         !planWaits(s.proposals[x.key]) &&
-        o.canAnalyse(s.proposals[x.key], x.hash).ok &&
+        o.canAnalyse(s.proposals[x.key], x.hash, s.skills[x.key].generated).ok &&
         budgetFor(x.monthlyUsd) <= o.left,
     )
     .sort((a, b) => b.monthlyUsd - a.monthlyUsd || a.key.localeCompare(b.key))

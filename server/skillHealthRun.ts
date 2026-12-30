@@ -49,6 +49,7 @@ import { withGrant } from './publish.ts'
 import { canPush, commitFiles, editClone, revertCommit, tryRun } from './skillCommit.ts'
 import { applySwitches, carryChanges, changeFor, changeProposals, settleChanges, staleChanges } from './skillChange.ts'
 import { settleProposal, type Probe } from './skillLanding.ts'
+import { GENERATED_WHY, hasCopies, isGenerated, withoutCopies } from './skillCopied.ts'
 import { noteOf } from './skillChangeCheck.ts'
 import { settleOwnCopies } from './skillCopies.ts'
 import { mayPublish as mayPublishTested } from './skillEval.ts'
@@ -252,8 +253,9 @@ export async function setDocs(place: string, s: Store = healthStore()): Promise<
   const p = s.places.find((x) => x.key === place)
   if (!p) return []
   const out: SkillDoc[] = []
-  for (const sk of Object.values(s.skills).filter((k) => k.place === place))
-    out.push({ name: sk.name, source: place, files: await readOf(p, sk).catch(() => []) })
+  // what the set could change: not a generated skill, nor the guides a skill copies
+  for (const sk of Object.values(s.skills).filter((k) => k.place === place && !k.generated))
+    out.push({ name: sk.name, source: place, files: withoutCopies(await readOf(p, sk).catch(() => [])) })
   return out.filter((d) => d.files.length).sort((a, b) => a.name.localeCompare(b.name))
 }
 
@@ -331,7 +333,7 @@ export function checkAll(force = false): Promise<void> {
   return running
 }
 
-const READING = 'commands with their references' // changed when a check reads skills differently: every one read again
+const READING = 'commands with their references, copied guides apart' // changed when a check reads skills differently: every one read again
 async function runCheck(force: boolean, s: Store = healthStore()) {
   let ps = await places(s)
   // your copies of an owned source's skills settled first (skillCopies.ts): what is read below is what then runs
@@ -371,7 +373,7 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
       const key = `${p.key}/${d.name}`
       const findings = checkSkill(d, { all, installed, contracts: CONTRACTS })
       const prev = s.skills[key]
-      const hash = hashOf(d.files.map((f) => `${f.path}\n${f.text}`).join('\n'))
+      const hash = skillHashOf(d.files)
       if (prev && prev.hash !== hash) findings.unshift(...contractCheck(prev.contracts, d))
       const where = p.kind === 'mine' ? await homeOf(join(dirOf(p, d), d.file ?? '')) : {}
       out[key] = Object.assign(
@@ -383,6 +385,7 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
           hash,
           tokens: loadTokens(d.files),
           files: d.files.map((f) => f.path),
+          ...(isGenerated(d.files) && { generated: true }),
           ...(d.rel && { rel: d.rel }),
           ...(d.file && { file: d.file }),
           findings,
@@ -437,8 +440,16 @@ export function carryHistory(
   }
 }
 
-/** A skill's hash, as a check takes it: every file it ships, path and text. */
-export const skillHashOf = (files: SkillFile[]) => hashOf(files.map((f) => `${f.path}\n${f.text}`).join('\n'))
+/**
+ * A skill's hash, as a check takes it: every file it ships, path and text, but for the guides it copies: they are
+ * written again by a job, and each time would read as a new version, to analyse and pay for again.
+ */
+export const skillHashOf = (files: SkillFile[]) =>
+  hashOf(
+    withoutCopies(files)
+      .map((f) => `${f.path}\n${f.text}`)
+      .join('\n'),
+  )
 const applyText = (t: string, hs: Hunk[]) => applyHunks(t, hs).text
 /** What a version keeps of its text: what an agent reads (markdown and scripts), for a later diff. */
 const blobOf = (files: SkillFile[]) => files.filter((f) => /\.(md|py|sh|ts|js|mjs)$/i.test(f.path))
@@ -642,6 +653,8 @@ async function copiesOf(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
     stale: d.stale.map((x) => ({ where: x.where, path: x.path })),
   }))
   for (const d of div) {
+    // generated: its newest text is where the tool writes it, and reaches the source from there
+    if (ps.some((p) => s.skills[`${p.key}/${d.name}`]?.generated)) continue
     const ownedPlace = ps.find((p) => p.owned && (docs.get(p.key) ?? []).some((x) => x.name === d.name))
     const target =
       ownedPlace ?? ps.find((p) => p.kind !== 'plugin' && (docs.get(p.key) ?? []).some((x) => x.name === d.name))
@@ -654,7 +667,7 @@ async function copiesOf(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
     if (!ownedPlace || d.newest.path === join(ownedPlace.dir, d.name)) continue
     const key = `${ownedPlace.key}/${d.name}`
     const was = s.proposals[key]
-    const from = await readSkill(d.newest.path)
+    const from = withoutCopies(await readSkill(d.newest.path))
     const to = (docs.get(ownedPlace.key) ?? []).find((x) => x.name === d.name)!
     const base = Object.fromEntries(to.files.map((f) => [f.path, hashOf(f.text)]))
     if (
@@ -751,7 +764,12 @@ export const useAnalyseAsk = (f?: AnalyseAsk) => {
  * Whether Analyse may run on a skill: always, on the text it reads now, except while a committed change of it is out
  * as a pull request and not on main yet (a new proposal would be made against the text that PR replaces).
  */
-export function canAnalyse(p: Proposal | undefined, hashNow?: string): { ok: boolean; why?: string } {
+export function canAnalyse(
+  p: Proposal | undefined,
+  hashNow?: string,
+  generated?: boolean,
+): { ok: boolean; why?: string } {
+  if (generated) return { ok: false, why: GENERATED_WHY }
   if (p?.status === 'committed' && !p.landed && !(p.resultHash && p.resultHash === hashNow))
     return { ok: false, why: 'Its pull request is still open: Analyse again once it lands' }
   return { ok: true }
@@ -780,7 +798,7 @@ export function mayWish(key: string, s: Store = healthStore()) {
   if (!s.skills[key]) throw new Error('This skill is not checked yet: Check for updates first')
   if (analysing.has(key) && analysing.get(key) === undefined)
     throw new Error('It is being analysed now: ask again when that is done')
-  const may = canAnalyse(s.proposals[key], s.skills[key].hash)
+  const may = canAnalyse(s.proposals[key], s.skills[key].hash, s.skills[key].generated)
   if (!may.ok) throw new Error(may.why)
 }
 
@@ -790,7 +808,7 @@ export function mayWish(key: string, s: Store = healthStore()) {
  */
 export async function analyse(key: string, s: Store = healthStore(), wish = '') {
   if (analysing.has(key) && analysing.get(key) === undefined) return
-  const may = canAnalyse(s.proposals[key], s.skills[key]?.hash)
+  const may = canAnalyse(s.proposals[key], s.skills[key]?.hash, s.skills[key]?.generated)
   if (!may.ok) throw new Error(may.why)
   analysing.set(key, undefined)
   analysedSince.set(key, new Date().toISOString())
@@ -813,7 +831,7 @@ export async function analyse(key: string, s: Store = healthStore(), wish = '') 
     const need = sk.findings.flatMap((f, i) => (f.hunks?.length ? [] : [i + 1]))
     const doc0 = { name: sk.name, source: p.key, files: read }
     const r = await A.analyseSkill(
-      { name: sk.name, label: p.label, tokens: sk.tokens },
+      { name: sk.name, label: p.label, tokens: sk.tokens, guides: hasCopies(read) },
       files,
       contracts,
       findings,
@@ -1591,7 +1609,7 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
       )),
     ...changeState(sk, committedOf(key, s), s.versions[key] ?? []),
     // Analyse: offered on the text as it reads now, whatever became of the last change (but an open PR's)
-    analyse: canAnalyse(p, sk.hash),
+    analyse: canAnalyse(p, sk.hash, sk.generated),
     ...comingOfChange(key, sk, s),
     change: changeOf(key, s),
     held: s.held[sk.name]?.place === sk.place ? s.held[sk.name] : undefined,

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { CONTRACTS, contractsIn, type Contract } from './skillContracts.ts'
 import { MARK_TEXT } from './agentName.ts'
+import { GENERATED_WHY, isGenerated, LIST, withoutCopies } from './skillCopied.ts'
 
 export type SkillFile = { path: string; text: string } // path inside the skill's folder; SKILL.md first
 // rel: its folder in the place, when not its name; file: a command (one file, commands/<name>.md), its file in that folder
@@ -481,7 +482,8 @@ function indexOf(all: SkillDoc[]) {
   ix = new Map()
   for (const d of all) {
     const set = ix.get(d.name) ?? new Set<string>()
-    for (const f of d.files.filter(isMd)) for (const p of paragraphs(f)) for (const s of shingles(p.text)) set.add(s)
+    for (const f of withoutCopies(d.files).filter(isMd))
+      for (const p of paragraphs(f)) for (const s of shingles(p.text)) set.add(s)
     ix.set(d.name, set)
   }
   shingleIndex.set(all, ix)
@@ -832,7 +834,7 @@ function size(doc: SkillDoc): Finding[] {
   if (!main) return []
   const t = tokensOf(main.text),
     n = main.text.split('\n').length
-  const refs = doc.files
+  const refs = withoutCopies(doc.files)
     .slice(1)
     .filter(isMd)
     .reduce((s, f) => s + tokensOf(f.text), 0)
@@ -1056,7 +1058,8 @@ const TOPICS: { id: string; label: string; no: RegExp; yes: RegExp }[] = [
 function contradiction(doc: SkillDoc, all: SkillDoc[]): Finding[] {
   const out: Finding[] = []
   const says = (d: SkillDoc, re: RegExp) => {
-    for (const f of d.files.filter(isMd)) for (const l of linesOf(f.text)) if (re.test(l.text)) return { f, l }
+    for (const f of withoutCopies(d.files).filter(isMd))
+      for (const l of linesOf(f.text)) if (re.test(l.text)) return { f, l }
   }
   for (const t of TOPICS) {
     const mine = says(doc, t.yes)
@@ -1127,15 +1130,32 @@ function providerSpecific(f: SkillFile, ls: Line[]): Finding[] {
   ]
 }
 
+/**
+ * What is said of files written elsewhere (skillCopied.ts): only what fights Concierge, which holds a source that is not
+ * yours whoever wrote it, and never with an edit of the file.
+ */
+const elsewhere = (files: SkillFile[], edit: string): Finding[] =>
+  files.flatMap((f) => conciergeConflict(f, linesOf(f.text))).map(({ hunks: _, ...f }) => ({ ...f, edit }))
+
 /** Every finding for one skill, given the set it is installed with. */
-export function checkSkill(doc: SkillDoc, ctx: Ctx): Finding[] {
+export function checkSkill(whole: SkillDoc, ctx: Ctx): Finding[] {
+  if (isGenerated(whole.files)) return elsewhere(whole.files, `${GENERATED_WHY}.`)
   const contracts = ctx.contracts ?? CONTRACTS
+  const files = withoutCopies(whole.files)
+  const doc = { ...whole, files }
   const out: Finding[] = [...frontmatter(doc), ...size(doc), ...discovery(doc), ...nestedRef(doc), ...refContents(doc)]
-  for (const f of doc.files) {
+  if (files.length < whole.files.length)
+    out.push(
+      ...elsewhere(
+        whole.files.filter((f) => !files.includes(f)),
+        `Copied from another repository: say in SKILL.md what not to take from it, or swap it in ${LIST}.`,
+      ),
+    )
+  for (const f of files) {
     const ls = linesOf(f.text)
     if (isMd(f)) {
       out.push(...emphasis(f, ls), ...standingVerify(f, ls), ...standingFanout(f, ls), ...modelDefault(f, ls))
-      out.push(...recipe(f, ls), ...dupWithin(f, ls), ...missingRef(doc, f, ls, ctx.installed), ...cutOff(f, ls))
+      out.push(...recipe(f, ls), ...dupWithin(f, ls), ...missingRef(whole, f, ls, ctx.installed), ...cutOff(f, ls))
       out.push(...contractRestated(f, ls, contracts), ...providerSpecific(f, ls), ...dated(f, ls))
     }
     out.push(...conciergeConflict(f, ls))
@@ -1154,7 +1174,11 @@ export function checkSkill(doc: SkillDoc, ctx: Ctx): Finding[] {
 /** The contracts a skill's files carry (for a later version to be checked against). */
 export const contractsOf = (doc: SkillDoc, contracts = CONTRACTS) =>
   [
-    ...new Set(doc.files.flatMap((f) => f.text.split('\n').flatMap((l) => contractsIn(l, contracts).map((c) => c.id)))),
+    ...new Set(
+      withoutCopies(doc.files).flatMap((f) =>
+        f.text.split('\n').flatMap((l) => contractsIn(l, contracts).map((c) => c.id)),
+      ),
+    ),
   ].sort()
 
 /** A new version that no longer carries a contract only a skill can produce (`skillOwned`): a high finding. */
