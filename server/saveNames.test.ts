@@ -251,6 +251,7 @@ let n = 0
 console.log(JSON.stringify({ type: 'system', subtype: 'init' }))
 const t = setInterval(() => {
   if (existsSync('${dir}/end')) process.exit(0)
+  try { process.kill(${process.pid}, 0) } catch { process.exit(0) } // (its test was cut off: nobody will write the end)
   const lines = script()
   while (n < lines.length) console.log(JSON.stringify(lines[n++]))
 }, 50)
