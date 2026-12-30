@@ -3,7 +3,6 @@
 // dev/skills/research.md: a skill is a short guide, not a rule book ("Claude is already very smart"), written calmly,
 // for one job, complete, and in step with what Concierge owns. Pure: no I/O, no node imports (the page may use it too).
 import type { Finding, Hunk, SkillDoc } from './skillHealth.ts'
-import { withoutCopies } from './skillCopied.ts'
 
 export type AxisId = 'lean' | 'room' | 'calm' | 'focus' | 'sound' | 'fit'
 export type Axis = {
@@ -55,9 +54,9 @@ const BRANCH = /\b(?:if|unless|otherwise|depending on|in case|except when|wherea
 /** The six axes and the overall score of one skill, from its files and its findings. */
 /** What a reference weighs against the SKILL.md: it is read only when a run needs it. */
 export const REF_WEIGHT = 0.1
-/** The tokens a skill weighs: its SKILL.md, and its references at a tenth (guides copied from elsewhere: nothing). */
+/** The tokens a skill weighs: its SKILL.md, and its references at a tenth. */
 export function weightOf(files: { path: string; text: string }[]) {
-  const md = withoutCopies(files).filter((f) => loads(f.path))
+  const md = files.filter((f) => loads(f.path))
   const main = md.find((f) => f.path === 'SKILL.md') ?? md[0]
   const mainTok = main ? tok(main.text) : 0
   const refTok = md.filter((f) => f !== main).reduce((s, f) => s + tok(f.text), 0)

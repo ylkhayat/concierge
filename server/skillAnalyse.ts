@@ -17,7 +17,7 @@ import {
   type Totals,
 } from './skillCost.ts'
 import { tokensOf as tokensOfText, type Finding, type Hunk, type SkillFile } from './skillHealth.ts'
-import { GUIDES_NOTE, isGenerated, LIST, withoutCopies } from './skillCopied.ts'
+import { isGenerated } from './skillGenerated.ts'
 import { AXES, type SkillScore } from './skillScore.ts'
 
 /** The deep tier, by its provider-neutral word: each account turns it into its strongest planning model. */
@@ -252,7 +252,7 @@ fixes: for each finding marked "needs an edit", its smallest edit; none: one lin
 reach: the overall (0-100) your edits reach. limit: one line on what caps it then. moves: up to three things edits cannot do (a split into skills, a job Concierge owns, a cost not the skill's), each with axis, honest gain, instruction. Never invent facts.`
 
 export function analysePrompt(
-  sk: { name: string; label: string; tokens: number; guides?: boolean }, // guides: some of it is copied from elsewhere, not shown
+  sk: { name: string; label: string; tokens: number },
   files: SkillFile[],
   profile: CostProfile | undefined,
   contracts: string,
@@ -271,7 +271,7 @@ export function analysePrompt(
     )
     .join('\n\n')
     .slice(0, 150_000)
-  return `The skill "${sk.name}" (${sk.label}, about ${sk.tokens} tokens in its SKILL.md):\n\n${numbered}\n\n${sk.guides ? `${GUIDES_NOTE}\n\n` : ''}Where its runs' cost goes:\n${profile ? profileText(profile) : '(no run used it yet: only its text can be judged; part is "skill")'}\n\nThe formats Concierge reads from a run:\n${contracts}\n\nWhat the rules found:\n${findings || '(nothing)'}\n\n${balance ? `${balance}\n\n` : ''}${left ? `${left}\n\n` : ''}${wish ? `This time the owner asks for one thing. Do it, whole, and nothing else: no other proposals, no fixes, splits or moves.\n<request>\n${wish.replace(/[<>]/g, '')}\n</request>` : 'Propose the changes.'}`
+  return `The skill "${sk.name}" (${sk.label}, about ${sk.tokens} tokens in its SKILL.md):\n\n${numbered}\n\nWhere its runs' cost goes:\n${profile ? profileText(profile) : '(no run used it yet: only its text can be judged; part is "skill")'}\n\nThe formats Concierge reads from a run:\n${contracts}\n\nWhat the rules found:\n${findings || '(nothing)'}\n\n${balance ? `${balance}\n\n` : ''}${left ? `${left}\n\n` : ''}${wish ? `This time the owner asks for one thing. Do it, whole, and nothing else: no other proposals, no fixes, splits or moves.\n<request>\n${wish.replace(/[<>]/g, '')}\n</request>` : 'Propose the changes.'}`
 }
 
 /** A file of a skill that is not its text (a script) is read whole by the analysis up to this size; larger, it is left out. */
@@ -287,9 +287,8 @@ export function analysisFiles<F extends { path: string; text: string }>(
 ): F[] {
   if (isGenerated(read)) return []
   const named = new Set(findings.map((f) => f.file))
-  return withoutCopies(read).filter(
+  return read.filter(
     (f) =>
-      f.path === LIST || // (which guides a skill copies is its own to change)
       /\.md$/i.test(f.path) ||
       // (a file with a NUL is not text; one too long to read whole is left to the owner)
       (named.has(f.path) && f.text.length <= SCRIPT_MAX && !f.text.includes('\0')),
@@ -461,7 +460,7 @@ const emptyProfile = (files: SkillFile[]): CostProfile => ({
  * within what the budget has left. `ask` is the gateway's call (ask.ts haiku), passed in so a test can stand in for it.
  */
 export async function analyseSkill(
-  sk: { name: string; label: string; tokens: number; guides?: boolean },
+  sk: { name: string; label: string; tokens: number },
   files: SkillFile[],
   contracts: string,
   findings: string,

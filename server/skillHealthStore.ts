@@ -39,7 +39,7 @@ export type SkillHealth = {
   home?: string // yours but tracked in a checkout: its repository's link (the source it really comes from)
   tokens: number
   files: string[]
-  generated?: boolean // a tool publishes it whole (skillCopied.ts): never analysed or edited here
+  generated?: boolean // a tool publishes it whole (skillGenerated.ts): never analysed or edited here
   findings: Finding[]
   contracts: string[] // the contract ids its files carry (for the next version to be checked against)
   score?: SkillScore // its six axes (skillScore.ts)

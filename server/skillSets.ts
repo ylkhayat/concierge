@@ -8,6 +8,8 @@
 //                 .claude/commands: that repo's guidance for the work run there); what Concierge names (each feature's skill, the ticket
 //                 rules' skills, the review and revise commands, the skills its prompts tell a run to load); the
 //                 organization's skills set to Always
+//                 A source that is not yours is apart: its skills are kept in the runs that design or write code (BUILDS),
+//                 and in another kind only when its runs loaded or asked for them
 //   inferred      every skill the kind's runs loaded in the window (a Skill call, a /command, the plan's pick), and
 //                 one asked for 3+ times this week. Advanced can set its own (config connections.skillSets)
 //   dropped       the rest that some run listed: plugin skills, bundled skills, claude.ai's, organization skills By fit.
@@ -20,7 +22,7 @@
 //                 one is recorded; the run goes on; asked for 3+ times a week: in the set, and one click adds it
 //
 // No data yet (a kind with under 20 runs): no set, the whole listing as before.
-import { readdir } from 'node:fs/promises'
+import { readdir, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CONCIERGE_SKILLS, USER_CLAUDE, userSkills } from './agentHome.ts'
 import { inference, KIND_LABEL, MIN_KIND_RUNS, RUN_KINDS, type RunKind } from './connectorSets.ts'
@@ -28,6 +30,7 @@ import { every } from './every.ts'
 import { FEATURES } from './features.ts'
 import { orgSkills } from './orgSkills.ts'
 import { repoPath } from './config.ts'
+import { isOutside } from './skillWait.ts'
 import { config, save, state } from './store.ts'
 
 /** The skills Concierge's own prompts tell a run to load by name (exec.ts, replies.ts, crit.ts, the ground rules). */
@@ -35,6 +38,7 @@ export const PROMPT_NAMED = ['ai-ethics', 'review-exchange', 'commit-with-stack'
 
 // --- the owner's skills: read in the background (their folder may sit behind slow file sharing) --------------------
 let owners = new Set<string>(),
+  theirs = new Set<string>(), // the skills of sources that are not yours
   projects = new Map<string, Set<string>>(), // repository → its own skills and commands
   pinned = false // set by a test: the folders aren't read over it
 const names = (d: string) =>
@@ -42,13 +46,33 @@ const names = (d: string) =>
     (l) => l.filter((n) => !n.startsWith('.')),
     () => [] as string[],
   )
+/** Which of the skills given come from a source that is not yours (skillWait.ts), by the clone each links into. */
+async function outsideNames(given: string[]): Promise<Set<string>> {
+  const clones = new Map<string, Promise<boolean>>()
+  const out = new Set<string>()
+  for (const n of given) {
+    const at = join(CONCIERGE_SKILLS, n)
+    // a skill links to its folder; a command's SKILL.md, or a patched skill's files, link into the clone
+    const links = [at, ...(await readdir(at).catch(() => [] as string[])).map((f) => join(at, f))]
+    for (const l of links) {
+      const clone = (await readlink(l).catch(() => '')).match(/^.*\/skill-sources\/[^/]+/)?.[0]
+      if (!clone) continue
+      if (!clones.has(clone)) clones.set(clone, isOutside(clone))
+      if (await clones.get(clone)) out.add(n)
+      break
+    }
+  }
+  return out
+}
 /** Read the owner's skills again: the skill sources' (Concierge's folder of links), their skills folder and commands. */
 export async function readOwners() {
   const mine = (await names(await userSkills('claude'))).filter((n) => n !== 'synced') // synced: claude.ai's, not theirs
   const commands = (await names(join(USER_CLAUDE, 'commands')))
     .filter((f) => f.endsWith('.md'))
     .map((f) => f.slice(0, -3))
-  const read = new Set([...(await names(CONCIERGE_SKILLS)), ...mine, ...commands])
+  const given = await names(CONCIERGE_SKILLS)
+  const outside = await outsideNames(given)
+  const read = new Set([...given.filter((n) => !outside.has(n)), ...mine, ...commands])
   const byRepo = new Map<string, Set<string>>()
   for (const [repo, path] of Object.entries(config.repos ?? {})) {
     const root = join(repoPath(path), '.claude')
@@ -62,13 +86,15 @@ export async function readOwners() {
   }
   if (!pinned) {
     owners = read
+    theirs = new Set([...outside].filter((n) => !read.has(n))) // (one of your own by that name is yours)
     projects = byRepo
   }
   return read
 }
 /** For tests: the owner's skills. */
-export const setOwners = (s: string[], byRepo: Record<string, string[]> = {}) => {
+export const setOwners = (s: string[], byRepo: Record<string, string[]> = {}, outside: string[] = []) => {
   owners = new Set(s)
+  theirs = new Set(outside)
   projects = new Map(Object.entries(byRepo).map(([r, l]) => [r, new Set(l)]))
   pinned = true
 }
@@ -108,10 +134,12 @@ export function skillSetOf(kind: RunKind, repo?: string): SkillSet | undefined {
   if (!pick || pick.runs < MIN_KIND_RUNS || !inf?.listed?.length) return undefined
   return { skills: [...new Set([...pick.skills, ...askedOften(kind, repo)])].sort(), by: 'inferred', runs: pick.runs }
 }
+/** The kinds of run that design or write code: what other people's guides are for. */
+const BUILDS = new Set<RunKind>(['exec', 'stack', 'revise', 'reply'])
 /** Every skill a run of this kind keeps; undefined: no set, its whole listing. */
 export function keptFor(kind: RunKind, repo?: string): string[] | undefined {
   const s = skillSetOf(kind, repo)
-  return s && [...new Set([...s.skills, ...alwaysKept(repo)])].sort()
+  return s && [...new Set([...s.skills, ...(BUILDS.has(kind) ? theirs : []), ...alwaysKept(repo)])].sort()
 }
 // a name as a run calls it may lack the listing's prefix (pdf for anthropic-skills:pdf), and the other way round
 export const bare = (n: string) => n.slice(n.lastIndexOf(':') + 1)
@@ -125,7 +153,10 @@ export function droppedFrom(listed: string[], kept: string[] | undefined): strin
 /** What a run of this kind drops from the listing, as the logs listed it; undefined: no set. */
 export function skillsOut(kind: RunKind, repo?: string): string[] | undefined {
   const out = droppedFrom(inference()?.listed ?? [], keptFor(kind, repo))
-  const cut = trimmedSkills(kind, repo)
+  // someone else's skills leave a run that builds nothing, before any log has listed them
+  const idle = BUILDS.has(kind) ? [] : [...theirs]
+  const use = new Set([...(skillSetOf(kind, repo)?.skills ?? []), ...askedOften(kind, repo), ...alwaysKept(repo)])
+  const cut = [...trimmedSkills(kind, repo), ...idle.filter((n) => !isKept(n, use))]
   return cut.length ? [...new Set([...(out ?? []), ...cut])] : out
 }
 /**

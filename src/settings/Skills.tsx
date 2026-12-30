@@ -227,7 +227,10 @@ export function Skills({
   return (
     <>
       <>
-        <Group title="Skill sources" hint="Git repositories of skills; on the same name yours wins.">
+        <Group
+          title="Skill sources"
+          hint="Git repositories of skills; on the same name yours wins. One you can't push to is used a week behind."
+        >
           <div className="p-3">
             <SkillSources
               list={setup.skillSources}

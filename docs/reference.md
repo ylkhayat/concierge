@@ -116,7 +116,7 @@ The onboarding and Settings write `~/.config/concierge/config.json` (or `$XDG_CO
 
 ## Bring your own skills
 
-Concierge ships no skills of its own. The skill source ([ylkhayat/agent-skills](https://github.com/ylkhayat/agent-skills) unless `skillSource` names another) gives a working set: `review-pr`, `revise`, `ship-tickets`, and one skill per feature for how Concierge explains, briefs, plans and writes (`skills`, below). Edit them, or point `agent.review.command` and `agent.revise.command` at your own. Concierge works with any skill that follows five rules:
+Concierge ships no skills of its own. Add any Git repository of skills in Settings → Skills; take it off the list and its skills are gone. A source you can't push to is used a week behind, by when Concierge first saw each version, and its skills are listed only in runs that design or write code, or that have used them. The skill source ([ylkhayat/agent-skills](https://github.com/ylkhayat/agent-skills) unless `skillSource` names another) gives a working set: `review-pr`, `revise`, `ship-tickets`, and one skill per feature for how Concierge explains, briefs, plans and writes (`skills`, below). Edit them, or point `agent.review.command` and `agent.revise.command` at your own. Concierge works with any skill that follows five rules:
 
 1. **Print the crit link** as `crit is at http://localhost:<port>` (or `Crit is open at …`). Concierge reads the port from this line to link the session and count comments.
 2. **End the turn once prepared.** A headless run is finished when the agent's turn ends. Don't block waiting for *Finish Review*. Anything left running in the background is stopped a few seconds after the turn ends.

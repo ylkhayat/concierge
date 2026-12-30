@@ -49,7 +49,7 @@ import { withGrant } from './publish.ts'
 import { canPush, commitFiles, editClone, revertCommit, tryRun } from './skillCommit.ts'
 import { applySwitches, carryChanges, changeFor, changeProposals, settleChanges, staleChanges } from './skillChange.ts'
 import { settleProposal, type Probe } from './skillLanding.ts'
-import { GENERATED_WHY, hasCopies, isGenerated, withoutCopies } from './skillCopied.ts'
+import { GENERATED_WHY, isGenerated } from './skillGenerated.ts'
 import { noteOf } from './skillChangeCheck.ts'
 import { settleOwnCopies } from './skillCopies.ts'
 import { mayPublish as mayPublishTested } from './skillEval.ts'
@@ -107,10 +107,25 @@ export async function ownedOf(url: string, s: Store = healthStore()): Promise<bo
     ? await tryRun('gh', ['api', `repos/${repo}`, '--jq', '.permissions.push'], { timeout: 20_000 })
     : undefined
   if (gh?.ok) owned = gh.stdout.trim() === 'true'
+  else if (gh && hit) owned = hit.owned
   else if (await exists(join(editDir(url), '.git'))) owned = await canPush(editDir(url))
-  s.owned[url] = { owned, at: Date.now() }
+  // GitHub didn't answer: as it last said, and asked again in an hour
+  s.owned[url] = { owned, at: Date.now() - (gh && !gh.ok ? 23 * 3600_000 : 0) }
   return owned
 }
+
+/** Whether a source is someone else's, so its new versions wait (skillWait.ts): one you can't push to. */
+export async function outsideOf(url: string, dir: string): Promise<boolean> {
+  if (ghRepo(url)) return !(await ownedOf(url))
+  // not on GitHub: asked of the clone, once a day (a folder on this machine is yours)
+  if (/^(\/|\.|~|file:)/.test(url)) return false
+  const hit = pushable.get(url)
+  if (hit && Date.now() - hit.at < 24 * 3600_000) return !hit.ok
+  const ok = await canPush(dir)
+  pushable.set(url, { ok, at: Date.now() })
+  return !ok
+}
+const pushable = new Map<string, { ok: boolean; at: number }>()
 
 const skillsIn = async (root: string) => ((await exists(join(root, 'skills'))) ? join(root, 'skills') : root)
 const gitHead = (dir: string) =>
@@ -253,9 +268,9 @@ export async function setDocs(place: string, s: Store = healthStore()): Promise<
   const p = s.places.find((x) => x.key === place)
   if (!p) return []
   const out: SkillDoc[] = []
-  // what the set could change: not a generated skill, nor the guides a skill copies
+  // what the set could change: not a generated skill
   for (const sk of Object.values(s.skills).filter((k) => k.place === place && !k.generated))
-    out.push({ name: sk.name, source: place, files: withoutCopies(await readOf(p, sk).catch(() => [])) })
+    out.push({ name: sk.name, source: place, files: await readOf(p, sk).catch(() => []) })
   return out.filter((d) => d.files.length).sort((a, b) => a.name.localeCompare(b.name))
 }
 
@@ -333,7 +348,7 @@ export function checkAll(force = false): Promise<void> {
   return running
 }
 
-const READING = 'commands with their references, copied guides apart' // changed when a check reads skills differently: every one read again
+const READING = 'commands with their references, generated ones apart' // changed when a check reads skills differently: every one read again
 async function runCheck(force: boolean, s: Store = healthStore()) {
   let ps = await places(s)
   // your copies of an owned source's skills settled first (skillCopies.ts): what is read below is what then runs
@@ -440,16 +455,8 @@ export function carryHistory(
   }
 }
 
-/**
- * A skill's hash, as a check takes it: every file it ships, path and text, but for the guides it copies: they are
- * written again by a job, and each time would read as a new version, to analyse and pay for again.
- */
-export const skillHashOf = (files: SkillFile[]) =>
-  hashOf(
-    withoutCopies(files)
-      .map((f) => `${f.path}\n${f.text}`)
-      .join('\n'),
-  )
+/** A skill's hash, as a check takes it: every file it ships, path and text. */
+export const skillHashOf = (files: SkillFile[]) => hashOf(files.map((f) => `${f.path}\n${f.text}`).join('\n'))
 const applyText = (t: string, hs: Hunk[]) => applyHunks(t, hs).text
 /** What a version keeps of its text: what an agent reads (markdown and scripts), for a later diff. */
 const blobOf = (files: SkillFile[]) => files.filter((f) => /\.(md|py|sh|ts|js|mjs)$/i.test(f.path))
@@ -667,7 +674,7 @@ async function copiesOf(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
     if (!ownedPlace || d.newest.path === join(ownedPlace.dir, d.name)) continue
     const key = `${ownedPlace.key}/${d.name}`
     const was = s.proposals[key]
-    const from = withoutCopies(await readSkill(d.newest.path))
+    const from = await readSkill(d.newest.path)
     const to = (docs.get(ownedPlace.key) ?? []).find((x) => x.name === d.name)!
     const base = Object.fromEntries(to.files.map((f) => [f.path, hashOf(f.text)]))
     if (
@@ -831,7 +838,7 @@ export async function analyse(key: string, s: Store = healthStore(), wish = '') 
     const need = sk.findings.flatMap((f, i) => (f.hunks?.length ? [] : [i + 1]))
     const doc0 = { name: sk.name, source: p.key, files: read }
     const r = await A.analyseSkill(
-      { name: sk.name, label: p.label, tokens: sk.tokens, guides: hasCopies(read) },
+      { name: sk.name, label: p.label, tokens: sk.tokens },
       files,
       contracts,
       findings,

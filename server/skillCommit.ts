@@ -5,7 +5,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { capture } from './proc.ts'
 import { assertCommand } from './publish.ts'
-import { refuseCopied } from './skillCopied.ts'
+import { refuseGenerated } from './skillGenerated.ts'
 
 // a command's outcome as data: capture throws on a non-zero exit, with what it said
 type Out = { ok: boolean; stdout: string; stderr: string }
@@ -171,7 +171,10 @@ async function commitOn(p: {
     const r = await tryRun('git', ['-C', p.dir, 'show', `origin/${base}:${path}`], { timeout: 20_000 })
     return r.ok ? r.stdout : ''
   }
-  await refuseCopied({ files: p.files.map((f) => f.path), remove: (p.remove ?? []).map((r) => r.path) }, onMain)
+  await refuseGenerated(
+    [...p.files, ...(p.remove ?? [])].map((f) => f.path),
+    onMain,
+  )
   for (const f of p.files) texts.push(f.edit(await onMain(f.path)))
   for (const r of p.remove ?? []) r.check?.(await onMain(r.path))
   for (const [i, f] of p.files.entries()) {

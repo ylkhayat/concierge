@@ -1,4 +1,5 @@
 // First-run onboarding: check the tools, find local checkouts, suggest repos, install the skills from the skill source.
+import { noWait, settleOutside } from './skillWait.ts'
 import { commandFolders } from './commandFiles.ts'
 import { fleet } from './fleet.ts'
 import { assertCommand } from './publish.ts'
@@ -514,6 +515,23 @@ async function namesIn(root: string): Promise<Set<string>> {
     if (f.endsWith('.md') && !f.startsWith('.')) out.add(f.slice(0, -3))
   return out
 }
+// whether a source is someone else's (skillHealthRun.ts outsideOf); a test says it itself
+let isTheirs = (url: string, dir: string) => import('./skillHealthRun.ts').then((m) => m.outsideOf(url, dir))
+export const useOutside = (f: typeof isTheirs) => (isTheirs = f)
+/** Someone else's source, brought to its version of a week ago (skillWait.ts); false: yours, taken as it is. */
+async function outside(url: string, dir: string): Promise<boolean> {
+  if (!(await isTheirs(url, dir))) {
+    await noWait(dir)
+    return false
+  }
+  // its history is needed to tell the versions apart: the shallow clone is filled in, once
+  if (await exists(join(dir, '.git', 'shallow')))
+    await run('git', ['-C', dir, 'fetch', '-q', '--unshallow', '--filter=blob:none', 'origin', 'HEAD'], {
+      timeout: 120_000,
+    })
+  await settleOutside(dir, (args, timeout) => run('git', args, { timeout }))
+  return true
+}
 /** Every source cloned and current (fetched again after 10 minutes, or when the list changed), and the agents' links redone.
  *  `only`: that source (its slug) fetched now, the others as they are. */
 async function sourceClone(only?: string) {
@@ -553,11 +571,18 @@ async function sourceClone(only?: string) {
     try {
       if (had === url) {
         // fetched and reset, not pulled: a source whose history was rewritten still updates
-        await run('git', ['-C', dir, 'fetch', '-q', '--depth', '1', 'origin', 'HEAD'], { timeout: 60_000 })
-        await run('git', ['-C', dir, 'reset', '-q', '--hard', 'FETCH_HEAD'], { timeout: 10_000 })
+        if (!(await outside(url, dir))) {
+          await run('git', ['-C', dir, 'fetch', '-q', '--depth', '1', 'origin', 'HEAD'], { timeout: 60_000 })
+          await run('git', ['-C', dir, 'reset', '-q', '--hard', 'FETCH_HEAD'], { timeout: 10_000 })
+        }
       } else {
         await rm(dir, { recursive: true, force: true })
         await run('git', ['clone', '-q', '--depth', '1', url, dir], { timeout: 120_000 })
+        // not brought to the version to use: no clone, rather than its newest
+        await outside(url, dir).catch(async (e) => {
+          await rm(dir, { recursive: true, force: true })
+          throw e
+        })
       }
       answered.set(url, Date.now())
       clear(doubts, url)

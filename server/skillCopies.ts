@@ -29,7 +29,7 @@ import { STATE_DIR } from './paths.ts'
 import { mayAuto } from './publish.ts'
 import { noteSync, sourceSlug } from './setup.ts'
 import { commitFiles, editClone, tryRun } from './skillCommit.ts'
-import { saysGenerated, withoutCopies } from './skillCopied.ts'
+import { saysGenerated } from './skillGenerated.ts'
 import { hashOf, type SkillFile } from './skillHealth.ts'
 import { HEALTH_DIR, type CopySettle, type Place, type Store } from './skillHealthStore.ts'
 import type { PrState } from './skillLanding.ts'
@@ -257,7 +257,7 @@ export async function settleOwnCopies(ps: Place[], s: Store, ctx: SettleCtx): Pr
         })
         continue
       }
-      const fresh = newFiles(withoutCopies(files), history) // (an old copy of a guide is no edit of yours)
+      const fresh = newFiles(files, history)
       if (!fresh.length) {
         await settle()
         continue
