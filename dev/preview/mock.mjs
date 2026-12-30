@@ -11,7 +11,7 @@ import { signalsOf } from '../../server/signals.ts'
 import { countFindings } from '../../shared/findings.ts'
 import { day, now, t } from './mock/base.mjs'
 import { listsOf, mockOf, nothing, runningOf } from './mock/empty.mjs'
-import { plan, epics, big, setupMock } from './mock/plans.mjs'
+import { plan, epics, big, setupMock, skillSourcesMock } from './mock/plans.mjs'
 import { changeMock, changeDetailOf } from './mock/skillChange.mjs'
 import { setupSkills } from './mock/skills.mjs'
 import { skillDetail } from './mock/skillDetail.ts'
@@ -3216,6 +3216,7 @@ const mock = http
       return json(res, {
         checks: { github: { ok: true, detail: 'Signed in as me' }, crit: { ok: true, detail: '' } },
         ...setupMock,
+        ...(/[?&]mock=sources\b/.test(req.headers.referer ?? '') && skillSourcesMock),
       })
     // MOCK_PLANS=none: no plans at all; =more: a third one being drafted (nothing on its board yet)
     const drafting = {

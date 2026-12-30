@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import { ReviewIn } from './ReviewIn.tsx'
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { useStale } from '../query.ts'
 import type { SetupView } from '../../server/index.ts'
 import type { TailscaleView } from '../../server/tailscale.ts'
 import type { RepoFound } from '../../server/setup.ts'
@@ -183,6 +184,7 @@ export function Onboarding({
   useEffect(() => {
     load()
   }, [])
+  useStale('/setup', () => api('/setup').then(setSetup, () => {}))
   useEffect(() => {
     if (!onClose) return
     const k = (e: KeyboardEvent) => {
@@ -621,7 +623,12 @@ export function Onboarding({
                     </p>
                   </div>
                 )}
-                <SkillSources list={setup.skillSources} skills={setup.skills} onSave={saveSources} />
+                <SkillSources
+                  list={setup.skillSources}
+                  skills={setup.skills}
+                  fetched={setup.skillsFetched}
+                  onSave={saveSources}
+                />
                 <div className="space-y-3">
                   {guess.review && guess.revise && first.current && commands.review === guess.review.command && (
                     <p className="flex items-center gap-1.5 text-small text-ok-text">

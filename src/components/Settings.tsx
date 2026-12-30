@@ -1,7 +1,7 @@
 import { K } from '../design/shortcuts.ts'
 import { useBasic, type Custom, type Level } from '../level.ts'
 import { Swap } from '../design/Swap.tsx'
-import { useApi } from '../query.ts'
+import { useApi, useStale } from '../query.ts'
 import { Tabs } from './Tabs.tsx'
 import { useLevelSwitch } from '../next/kit/LevelSwitch.tsx'
 import { Kept } from '../settings/Kept.tsx'
@@ -294,6 +294,8 @@ export function SettingsDialog({
       loadSetup()
     }
   }, [open, initial]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the server read its setup again and it changed (a source of skills was fetched)
+  useStale('/setup', () => api('/setup').then(setSetup, () => {}), open)
   // a phone: the sections are a list of their own (opened from the tab bar), a page is a screen with its way back to
   // them; not a strip of tabs to scroll sideways over a page. A page asked for by name (Adjust, Open Ship settings) opens
   const phone = usePhone() || !!single

@@ -3,7 +3,7 @@
 // once instead of a spinner. Live data (the PR list, the board, activity) still streams over /api/events, and its
 // events mark the reads that depend on it as stale (useLiveInvalidation).
 import { QueryClient, useQuery, type UseQueryOptions } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { api } from './lib.ts'
 import { views, type View } from './act.ts'
 import { names, touches } from './liveState.ts'
@@ -150,3 +150,19 @@ export const explainPath = (pr: {
   explain?: { state?: string; endedAt?: string; landed?: number }
 }) =>
   `/prs/${encodeURIComponent(pr.id)}/explain?v=${pr.explain?.state ?? ''}:${pr.explain?.endedAt ?? ''}:${pr.headSha}:${pr.explain?.landed ?? ''}`
+
+/** Read again when the server says `path` changed (while `on`): for a page that keeps its own answer. */
+export function useStale(path: string, read: () => unknown, on = true) {
+  const now = useRef(read)
+  useEffect(() => {
+    now.current = read
+  })
+  useEffect(() => {
+    if (!on) return
+    const said = (e: Event) => {
+      if (touches((e as CustomEvent<string[]>).detail, [path])) void now.current()
+    }
+    addEventListener('deck-stale', said)
+    return () => removeEventListener('deck-stale', said)
+  }, [path, on])
+}

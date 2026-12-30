@@ -201,6 +201,7 @@ export const setupMock = {
   critInstalled: true,
   skills: [],
   skillSources: [],
+  skillsFetched: {},
   features: [],
   needed: [],
   commands: { review: '/review-pr {number}', revise: '/revise {number}' },
@@ -257,4 +258,25 @@ setupMock.config.company = {
     { name: 'Mira Okafor', role: 'engineer', pace: 6 },
     { name: 'Jonas Weber', role: 'engineer' },
   ],
+}
+// Settings → Skills with sources (?mock=sources): one fetched, one being fetched, one that can't be, one with nothing
+const given = (source, names) => names.map((name) => ({ name, source, yours: false, installed: true }))
+export const skillSourcesMock = {
+  skillSources: ['skills', 'more-skills', 'gone', 'empty'].map((n) => `https://github.com/acme/${n}`),
+  skillsFetched: {
+    'https://github.com/acme/skills': '',
+    'https://github.com/acme/gone': 'fatal: repository not found',
+    'https://github.com/acme/empty': '',
+  },
+  skills: given('acme-skills', [
+    'review-pr',
+    'revise',
+    'ship-tickets',
+    'api-and-interface-design',
+    'deprecation-and-migration',
+    'observability-and-instrumentation',
+    'performance-optimization',
+    'security-and-hardening',
+    'test-driven-development',
+  ]),
 }

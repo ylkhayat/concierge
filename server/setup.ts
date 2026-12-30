@@ -534,7 +534,14 @@ async function outside(url: string, dir: string): Promise<boolean> {
 }
 /** Every source cloned and current (fetched again after 10 minutes, or when the list changed), and the agents' links redone.
  *  `only`: that source (its slug) fetched now, the others as they are. */
-async function sourceClone(only?: string) {
+function sourceClone(only?: string): Promise<void> {
+  // one at a time: a save, the fleet's align and a page may ask together, and each empties the folder of links first
+  const mine = cloning.then(() => cloneSources(only))
+  cloning = mine.catch(() => {})
+  return mine
+}
+let cloning: Promise<void> = Promise.resolve()
+async function cloneSources(only?: string) {
   // a source renamed upstream: its new link, quietly (its skills keep their history by name: skillHealthRun.ts carryHistory)
   const renames: Record<string, string> = {}
   for (const url of skillSources()) {
@@ -611,6 +618,7 @@ async function sourceClone(only?: string) {
   const kept = new Set(urls.map(sourceSlug))
   for (const d of await readdir(SOURCES_DIR).catch(() => [] as string[]))
     if (!kept.has(d)) await rm(join(SOURCES_DIR, d), { recursive: true, force: true })
+  for (const u of [...syncs.keys()]) if (!urls.includes(u)) syncs.delete(u) // (added again: not known until it is fetched)
   // one folder of links: each source's skills (its skills/ folder, else its top level), the first source's on a name;
   // then its commands (commands/<name>.md), each as a skill of that name: a folder whose SKILL.md links to the command
   await rm(CONCIERGE_SKILLS, { recursive: true, force: true })

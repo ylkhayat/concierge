@@ -113,10 +113,12 @@ export function FeatureSkills({
 export function SkillSources({
   list,
   skills,
+  fetched,
   onSave,
 }: {
   list: string[]
   skills: SetupView['skills']
+  fetched: SetupView['skillsFetched']
   onSave: (list: string[]) => Promise<unknown>
 }) {
   const [text, setText] = useState('')
@@ -156,9 +158,11 @@ export function SkillSources({
               <div className="truncate text-meta text-fg-3" title={from.map((x) => x.name).join(', ')}>
                 {from.length
                   ? `${from.length} skill${from.length === 1 ? '' : 's'}: ${from.map((x) => x.name).join(', ')}`
-                  : busy
+                  : fetched[url] === undefined
                     ? 'Fetching…'
-                    : 'No skills found there yet'}
+                    : fetched[url]
+                      ? `Could not be fetched: ${fetched[url]}`
+                      : 'No skills found there'}
               </div>
             </div>
             <Btn
@@ -174,30 +178,32 @@ export function SkillSources({
           </div>
         )
       })}
-      <AddRow
-        icon={Plus}
-        value={text}
-        onChange={setText}
-        label="Skill repository links"
-        placeholder={
-          list.length ? 'Another git repository of skills: its link' : 'A repository of skills: its git link'
-        }
-        onEnter={() => links.length && !bad.length && save([...list, ...links.filter((l) => !list.includes(l))])}
-        error={put.error}
-        button={
-          <Btn
-            variant="outline"
-            size="md"
-            act={put}
-            why="none"
-            onClick={() => save([...list, ...links.filter((l) => !list.includes(l))])}
-            disabled={!links.length || !!bad.length}
-          >
-            Add
-          </Btn>
-        }
-      />
-      {bad.length > 0 && <p className="text-meta text-fail-text">{`Not a git repository link: ${bad.join(', ')}`}</p>}
+      <div className="px-3.5">
+        <AddRow
+          icon={Plus}
+          value={text}
+          onChange={setText}
+          label="Skill repository links"
+          placeholder={
+            list.length ? 'Another git repository of skills: its link' : 'A repository of skills: its git link'
+          }
+          onEnter={() => links.length && !bad.length && save([...list, ...links.filter((l) => !list.includes(l))])}
+          error={put.error}
+          button={
+            <Btn
+              variant="outline"
+              size="md"
+              act={put}
+              why="none"
+              onClick={() => save([...list, ...links.filter((l) => !list.includes(l))])}
+              disabled={!links.length || !!bad.length}
+            >
+              Add
+            </Btn>
+          }
+        />
+        {bad.length > 0 && <p className="text-meta text-fail-text">{`Not a git repository link: ${bad.join(', ')}`}</p>}
+      </div>
     </div>
   )
 }
@@ -235,6 +241,7 @@ export function Skills({
             <SkillSources
               list={setup.skillSources}
               skills={setup.skills}
+              fetched={setup.skillsFetched}
               onSave={(list) =>
                 Promise.resolve(saveConfig({ skillSources: list }, 'Skill sources saved')).then(() => {
                   forgetSkills()
@@ -251,7 +258,7 @@ export function Skills({
             )}
           </div>
           <div
-            className={`flex flex-wrap gap-1.5 px-3.5 ${!setup.skills.length && !setup.skillSources.length ? '' : 'pb-3'}`}
+            className={`flex flex-wrap gap-1.5 px-3.5 ${!setup.skills.length && !setup.skillSources.length ? '' : 'py-3'}`}
           >
             {setup.skills.map((s) => (
               <span

@@ -216,3 +216,36 @@ test("a command's references: linked beside its SKILL.md, so the path its text n
   assert.match(readFileSync(join(CONCIERGE_SKILLS, 'work', 'references', 'mono.md'), 'utf8'), /the profile/)
   assert.deepEqual(readdirSync(join(CONCIERGE_SKILLS, 'plain')), ['SKILL.md']) // names none: gets none
 })
+
+test('asked for by several at once, the sources are fetched one after the other: every link is there', async () => {
+  const repos = ['p', 'q', 'r'].map((n) => repoOf({ [`skills/${n}/SKILL.md`]: n }))
+  config.skillSources = repos
+  const { installSourceSkills } = await import('./setup.ts')
+  await Promise.all([fetchSourcesNow(), installSourceSkills().catch(() => {}), sourceSkills()])
+  assert.deepEqual(linked(), ['p', 'q', 'r'])
+  assert.deepEqual(
+    repos.map((r) => sourceSyncs()[r].error),
+    [undefined, undefined, undefined],
+  )
+})
+
+test('Settings: a source just added is said to be fetched, not empty; the page is told when it is there, or why not', async () => {
+  const { setupView } = await import('./routes/setup.ts')
+  const { live } = await import('./live.ts')
+  const one = repoOf({ 'skills/one/SKILL.md': 'one' })
+  const two = repoOf({ 'skills/two/SKILL.md': 'two' })
+  const gone = join(tmpdir(), 'rd-no-such-source')
+  config.skillSources = [one]
+  const before = await setupView(false, true)
+  assert.deepEqual(before.skillsFetched, { [one]: '' })
+  config.skillSources = [one, two, gone]
+  const told = new Promise<void>((r) => live.on('stale', (p: string[]) => p.includes('/setup') && r()))
+  const now = await setupView() // at once: what was known
+  assert.deepEqual(now.skillSources, [one, two, gone])
+  assert.equal(now.skillsFetched[two], undefined)
+  await told
+  const then = await setupView()
+  assert.deepEqual(then.skills.map((s) => s.name).sort(), ['one', 'two'])
+  assert.equal(then.skillsFetched[two], '')
+  assert.ok(then.skillsFetched[gone])
+})

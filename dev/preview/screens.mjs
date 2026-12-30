@@ -754,6 +754,7 @@ export const SCREENS = [
     'appearance',
     'about',
   ].map((s) => ['settings', `set-${s}`, `/?settings=${s}`, 'developer']),
+  ['settings', 'set-skills-sources', '/?settings=skills&mock=sources', 'developer'],
   // Settings → Machines → Sync: a fleet with a mailbox (the settings across machines that are off), one setting with two values
   ['settings', 'set-machines-sync', '/?settings=machines&sub=sync', 'developer'],
   // a skill is picked from a list over the page (the mock's setup has some fifty): of a feature, and of a workflow,

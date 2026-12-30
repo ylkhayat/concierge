@@ -27,6 +27,7 @@ import {
   skillExists,
   skillsNeeded,
   sourceSkills,
+  sourceSyncs,
   suggestions,
   validate,
 } from '../setup.ts'
@@ -42,13 +43,33 @@ import { sandboxMode } from '../sandbox.ts'
 type SlowSetup = {
   checks: Awaited<ReturnType<typeof checks>>
   skills: Awaited<ReturnType<typeof sourceSkills>>
+  fetched: Record<string, string> // each source fetched, by its link, and why it could not be ('': it was)
   brokenLinks: Awaited<ReturnType<typeof brokenSkillLinks>>
   needed: Awaited<ReturnType<typeof skillsNeeded>>
   commands: { review: boolean; revise: boolean; stack: boolean }
 }
-let slowSetup: { at: number; v: SlowSetup; said: string } | undefined, slowReading: Promise<SlowSetup> | undefined
-const readSlowSetup = (): Promise<SlowSetup> =>
-  (slowReading ??= (async () => {
+type Asked = { commands: string; sources: string } // the settings an answer is about
+let slowSetup: { at: number; v: SlowSetup; said: string; of: Asked } | undefined,
+  slowReading: { of: Asked; p: Promise<SlowSetup> } | undefined
+// the commands the settings run and the sources of skills, as they are now
+const askedNow = (): Asked => ({
+  commands: JSON.stringify([
+    config.agent.review.command,
+    config.agent.revise.command,
+    config.agent.stack,
+    config.exec.command,
+    config.exec.actions.map((x) => x.prompt),
+    config.skillsRepo,
+  ]),
+  sources: JSON.stringify(skillSources()),
+})
+const same = (a: Asked, b: Asked) => a.commands === b.commands && a.sources === b.sources
+function readSlowSetup(): Promise<SlowSetup> {
+  const of = askedNow()
+  if (slowReading && same(slowReading.of, of)) return slowReading.p
+  const before = slowReading?.p // about settings that changed since: this one follows it
+  const p = (async () => {
+    await before?.catch(() => {})
     const [c, skills, brokenLinks, needed, review, revise, stack] = await Promise.all([
       checks(),
       sourceSkills().catch(() => []),
@@ -67,35 +88,27 @@ const readSlowSetup = (): Promise<SlowSetup> =>
     const v: SlowSetup = {
       checks: c,
       skills,
+      fetched: Object.fromEntries(Object.entries(sourceSyncs()).map(([u, x]) => [u, x.error ?? ''])),
       brokenLinks,
       needed,
       commands: { review, revise, stack: !!config.agent.stack && stack },
     }
     const said = JSON.stringify(v),
       changed = !!slowSetup && slowSetup.said !== said
-    slowSetup = { at: Date.now(), v, said }
+    slowSetup = { at: Date.now(), v, said, of }
     if (changed) stale('/setup')
     return v
   })().finally(() => {
-    slowReading = undefined
-  }))
-// the commands the settings run, as they are now: a kept answer about other ones is read again before it is given
-const setupKey = () =>
-  JSON.stringify([
-    config.agent.review.command,
-    config.agent.revise.command,
-    config.agent.stack,
-    config.exec.command,
-    config.exec.actions.map((x) => x.prompt),
-    config.skillsRepo,
-  ])
-let slowKey = ''
+    if (slowReading?.p === p) slowReading = undefined
+  })
+  slowReading = { of, p }
+  return p
+}
 async function slowSetupNow(fresh = false): Promise<SlowSetup> {
-  if (fresh || !slowSetup || slowKey !== setupKey()) {
-    slowKey = setupKey()
-    return slowReading && !fresh ? slowReading : ((slowSetup = undefined), readSlowSetup())
-  }
-  if (Date.now() - slowSetup.at > 60_000) void readSlowSetup().catch(() => {})
+  const of = askedNow()
+  if (fresh || !slowSetup || slowSetup.of.commands !== of.commands) return readSlowSetup()
+  // a source added or taken off: what is kept is given at once, and the page is told when the new one is fetched
+  if (slowSetup.of.sources !== of.sources || Date.now() - slowSetup.at > 60_000) void readSlowSetup().catch(() => {})
   return slowSetup.v
 }
 setTimeout(() => void readSlowSetup().catch(() => {}), 20_000).unref() // ready before Settings is first opened
@@ -111,6 +124,7 @@ export const setupView = async (light = false, fresh = false) => {
     // your skills that are links this machine can't follow (Docker: the folder they point into isn't mounted; the next update mounts it, bin/skill-links)
     brokenLinks: slow?.brokenLinks ?? [],
     skillSources: skillSources(),
+    skillsFetched: slow?.fetched ?? {}, // a source not in it is being fetched
     reviewIn: reviewIn(),
     critInstalled: critInstalled(),
     workDir: WORK_DIR,
