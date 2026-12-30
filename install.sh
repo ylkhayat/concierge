@@ -23,7 +23,6 @@ need git "Install git first."
 need gh "Install the GitHub CLI: https://cli.github.com (brew install gh)"
 gh auth status >/dev/null 2>&1 || fail "gh is not signed in. Run: gh auth login"
 need claude "Install Claude Code: npm install -g @anthropic-ai/claude-code, then run claude once to sign in"
-command -v crit >/dev/null 2>&1 || say "crit is missing: reviews need it. Install: brew install crit (or a release binary from github.com/tomasz-tomczyk/crit)"
 
 # inside a clone already? use it; else clone (through gh, so private access works) or update the existing one
 here="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"

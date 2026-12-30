@@ -162,7 +162,10 @@ test('a run that three crashes in a row cut is not resumed a fourth time, and sa
     now = new Date().toISOString()
   mkdirSync(kept)
   const job = { kind: 'review', sessionId: 's', state: 'running', headSha: 'a', queuedAt: now, startedAt: now }
-  writeFileSync(join(kept, 'state.json'), JSON.stringify({ prs: { 'a/b#1': { id: 'a/b#1', job } } }))
+  writeFileSync(
+    join(kept, 'state.json'),
+    JSON.stringify({ prs: { 'a/b#1': { id: 'a/b#1', repo: 'a/b', number: 1, job } } }),
+  )
   // SIGUSR2: says how the start left the run, once it is at work or waits for you; SIGHUP: a crash
   const store = JSON.stringify(new URL('./store.ts', import.meta.url).href)
   const hand = `process.on('SIGUSR2', async () => {

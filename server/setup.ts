@@ -60,9 +60,9 @@ let critHere: boolean | undefined
 void version('crit').then((v) => {
   critHere = !!v
 })
-/** Where reviews are read and answered here: crit, or Concierge itself. Your choice, else crit when it is installed. */
+/** Where reviews are read and answered here: crit, or Concierge itself. Your choice, else here. */
 export const critInstalled = () => critHere !== false
-export const reviewIn = (): 'crit' | 'concierge' => config.reviewIn ?? (critHere === false ? 'concierge' : 'crit')
+export const reviewIn = (): 'crit' | 'concierge' => config.reviewIn ?? 'concierge'
 
 // --- local checkouts -----------------------------------------------------------------------
 

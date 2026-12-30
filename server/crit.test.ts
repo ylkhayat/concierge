@@ -158,3 +158,13 @@ test('a NORM finding is read back from the lines render.py writes', async () => 
   assert.equal(normOf({ ...c, author: 'Codex' })?.state, 'drift', 'any agent files them')
   assert.equal(normOf({ ...c, body: body.replace(/Source:.*/, '') }), undefined, 'no source, no norm')
 })
+
+test('reviews are read in Concierge unless you chose crit, whether crit is installed or not', async () => {
+  const { reviewIn } = await import('./setup.ts')
+  const was = config.reviewIn
+  config.reviewIn = undefined
+  assert.equal(reviewIn(), 'concierge')
+  config.reviewIn = 'crit'
+  assert.equal(reviewIn(), 'crit')
+  config.reviewIn = was
+})
