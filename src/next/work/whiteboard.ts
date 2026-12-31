@@ -704,7 +704,7 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
                 ? CARD + 14
                 : b
                   ? rows.length
-                    ? says
+                    ? says || (!n.state && (n.text ?? n.sub)) // (a line under its name: the rows start below it)
                       ? CARD + 18
                       : CARD + 4
                     : BIG
