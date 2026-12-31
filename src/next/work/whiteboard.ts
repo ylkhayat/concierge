@@ -710,7 +710,8 @@ export function layoutBoard(t: Tree, notes: Note[], view: View, area: { w: numbe
                     : BIG
                   : most < 0 && !holds
                     ? CARDC
-                    : n.kind === 'drawn' && n.text
+                    : // (a second line under its name, and rows under that: the rows start below it, not on it)
+                      (n.kind === 'drawn' && n.text) || (rows.length && !n.state && (n.text ?? n.sub))
                       ? CARD + 16
                       : CARD
           return { key: k, rows, head, h: head + (rows.length ? heightOf(rows) + IN : 0) }

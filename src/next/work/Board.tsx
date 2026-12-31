@@ -909,8 +909,9 @@ export function Board({
 
   // --- where you are: the exchange shown (the newest, until you pick another), or a box you clicked; your own opening
   const last = talks.at(-1)
-  // (on the map an old exchange is not shown at rest: its lane is for what comes next; a fresh one, under two minutes old, is)
-  const fresh = (x?: Exchange) => !!x && (!map || Date.now() - Date.parse(x.at) < 120_000)
+  // (an old exchange is not shown at rest: its lane is for what comes next; a fresh one, under two minutes old, is.
+  // On a ticket's board too: there the last one stayed picked for good, with the agent's pointer resting beside it)
+  const fresh = (x?: Exchange) => !!x && Date.now() - Date.parse(x.at) < 120_000
   const notesCtx = useContext(NotesCtx)
   const notesKept = !!notesCtx
   const [noteKeys, setNoteKeys] = useState<ReadonlySet<string>>(() => new Set())
@@ -955,7 +956,7 @@ export function Board({
       setTour((t) =>
         t && (t.key === last?.key || (isReplay(t.key) && replayed.current === last?.key)) ? t : undefined,
       )
-    if (!last || (map && !fresh(last))) {
+    if (!last || !fresh(last)) {
       // (the thread a link opened the page on stays picked: nothing was said that takes its place)
       setPick((p) => (p?.at === 'node' && p.key === `thread:${param('thread')}` ? p : undefined))
       return
