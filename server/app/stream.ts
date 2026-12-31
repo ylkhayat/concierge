@@ -54,7 +54,7 @@ import { type PrView, doPoll, healthView, views } from './core.ts'
 import { awayHere, scopeOf } from './scopeView.ts'
 import { publishStack } from './selfCheck.ts'
 import { noticesFor, signals } from './signals.ts'
-import { execHub, loginNotice, pollTickets } from './ticketBoard.ts'
+import { execBoard, execHub, followTickets, loginNotice, pollTickets } from './ticketBoard.ts'
 import { forgetMachine } from './webhookSetup.ts'
 import { app } from './works.ts'
 import { replicaExtras } from '../replica.ts'
@@ -467,6 +467,8 @@ export function startStream() {
   // Linear has its own clock, so a slow GitHub sync never holds up the ticket board
   pollTickets()
   every('poll tickets', () => pollTickets(), config.pollSeconds * 1000)
+  void followTickets()
+  every('follow tickets', () => followTickets(), 60_000)
   // a change made in Linear shows here within seconds: one small query every 15s, and the list is read again when it moved
   every(
     'linear changes',
@@ -594,6 +596,8 @@ export function startStream() {
           await writeFile(join(STATE_DIR, 'update-asked'), b.text)
         return true
       },
+      // the tickets as this machine holds them, for a machine that follows (ticketBoard.ts followTickets)
+      tickets: async () => execBoard,
       // this machine's numbers for the Machines page
       stats: async () => statsHere(ownUsage, hosted().size, slotsHere(state.settings.maxJobs)),
       // the keys in this machine's own .env, for the control plane to share when it lacks one (adoptKeys); tailnet only,

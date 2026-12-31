@@ -29,7 +29,7 @@ import { condition } from '../conditions.ts'
 import { pins } from '../pins.ts'
 import { homedir } from 'node:os'
 import { fleet } from '../fleet.ts'
-import { machines, hosted, signInsThere } from '../machines.ts'
+import { machines, hosted, signInsThere, token as machineToken } from '../machines.ts'
 import { accountToken, sharedNow } from '../sharedEnv.ts'
 import { tailOf } from '../runner.ts'
 import {
@@ -60,7 +60,8 @@ import { poolAll } from '../pool.ts'
 import { phaseDoing } from '../../src/phases.ts'
 import { planStacks, valid, validPrep, type Prep } from '../plan.ts'
 import { fill, saveConfig, userConfig } from '../config.ts'
-import { settingsFresh } from '../replica.ts'
+import { settingsFresh, peers as replicaPeers } from '../replica.ts'
+import { call } from '../worker.ts'
 import {
   accountOf,
   accounts,
@@ -561,6 +562,22 @@ export async function offList(mine: Ticket[]): Promise<Ticket[]> {
 }
 
 export const healthAt = new Map<string, number>()
+/**
+ * On a machine that follows, the tickets are the main machine's: only that one reads Linear, so this one's own list
+ * was empty and its page showed none. Taken whole, once a minute, over the machines' own link.
+ */
+export async function followTickets() {
+  if (!fleet.machine || fleet.mayWrite()) return
+  const main = (await replicaPeers()).find((p) => p.active)
+  if (!main) return
+  const b = await call<typeof execBoard>(main.base, machineToken(), 'POST', '/x/tickets', {}, 20_000).catch(
+    () => undefined,
+  )
+  if (!b || !Array.isArray(b.tickets)) return
+  Object.assign(execBoard, { tickets: b.tickets, health: b.health ?? {}, at: b.at, error: b.error })
+  bus.emit('exec')
+}
+
 export async function pollTickets() {
   openDrafts() // (their repositories are known before anything is read: a tracker that fails must not lose them)
   if (fleet.elsewhere()) return // a worker: the control plane polls
