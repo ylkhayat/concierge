@@ -61,9 +61,9 @@ export const HERE_ONLY =
 // (an account's machines and its sync check ask every machine, which only the main one knows)
 // (a Board visual too: its maker may still be at work on the machine that read the message, and the main one has it first)
 // (the front desk too: its routed messages wait in the memory of the machine that took them, the main one)
-// (the tickets too: only the main one reads Linear, so a follower's own list is empty)
+// (the tickets too: only the main one reads Linear, so a follower knows none: the list and what a ticket's page reads)
 export const FLEET_VIEW =
-  /^\/api\/(exec|hooks|models|frontdesk|conditions|machines|machines\/joins|machines\/[^/]+\/logs|fleet\/alignment|repos\/held|accounts\/[^/]+\/(machines|security)|visuals\/[a-z0-9]{8,40})$/
+  /^\/api\/(exec|exec\/tickets\/[^/]+\/(text|activity|env|actions|domain)|hooks|models|frontdesk|conditions|machines|machines\/joins|machines\/[^/]+\/logs|fleet\/alignment|repos\/held|accounts\/[^/]+\/(machines|security)|visuals\/[a-z0-9]{8,40})$/
 // one click sent twice (a double click, a slow network, two tabs): the same words to the same agent within a few seconds
 // go once; the second is answered as if sent. On the machine that acts (a follower hands it on above)
 export const SENDS =
