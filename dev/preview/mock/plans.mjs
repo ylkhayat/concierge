@@ -198,6 +198,7 @@ export const setupMock = {
   configured: true,
   configFile: '/Users/me/.config/review-deck/config.json',
   reviewIn: 'concierge',
+  playbook: '',
   critInstalled: true,
   skills: [],
   skillSources: [],
@@ -262,6 +263,7 @@ setupMock.config.company = {
 // Settings → Skills with sources (?mock=sources): one fetched, one being fetched, one that can't be, one with nothing
 const given = (source, names) => names.map((name) => ({ name, source, yours: false, installed: true }))
 export const skillSourcesMock = {
+  playbook: 'acme/playbook',
   skillSources: ['skills', 'more-skills', 'gone', 'empty'].map((n) => `https://github.com/acme/${n}`),
   skillsFetched: {
     'https://github.com/acme/skills': '',

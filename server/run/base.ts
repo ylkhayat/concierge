@@ -53,6 +53,7 @@ export function answerOf(
       text: 'Part of its closing block could not be used and was left out.',
       items: dropped.map((label) => ({ label: short(label, 300) })),
     })
+  bus.emit('corrections', key, text) // what you corrected in it, for your playbook (routes/corrections.ts)
   return expandResult(text, run.role)
 }
 /** A run's final words: the prose kept as its summary, and the decisions block it ended with as its next steps.

@@ -559,7 +559,7 @@ export function startStream() {
           )
       },
       // a click made on another machine's page (its localhost), done here, where the state is kept (the write hand-off above)
-      api: async (b: { method?: string; path?: string; body?: string; role?: string }) => {
+      api: async (b: { method?: string; path?: string; body?: string; role?: string; you?: boolean }) => {
         if (!fleet.mayWrite()) throw new Error('this machine does not run Concierge now')
         const method = String(b.method ?? ''),
           path = String(b.path ?? '')
@@ -572,7 +572,12 @@ export function startStream() {
         const r = await app.request(path, {
           method,
           body: method === 'GET' ? undefined : b.body || undefined,
-          headers: { 'content-type': 'application/json', ...(b.role && { 'x-concierge-role': String(b.role) }) },
+          headers: {
+            'content-type': 'application/json',
+            ...(b.role && { 'x-concierge-role': String(b.role) }),
+            // (the other machine saw your browser ask: routes/corrections.ts isYou)
+            ...(b.you === true && path === '/api/typed' && { 'sec-fetch-mode': 'cors' }),
+          },
         })
         return { status: r.status, text: await r.text(), type: r.headers.get('content-type') ?? undefined }
       },

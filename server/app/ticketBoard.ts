@@ -7,7 +7,7 @@ import { openTasks, view as bgView, type BgTask } from '../background.ts'
 import { join } from 'node:path'
 import { scanSkills } from '../skillScan.ts'
 import { allowClone, setupRoutes, setupView } from '../routes/setup.ts'
-import { shippedByMerge } from '../work.ts'
+import { shippedByMerge, component } from '../work.ts'
 import { actionsFor, runAction } from '../actions.ts'
 import { getMe, gh, prHealth, prHealthMany } from '../github.ts'
 import { commentOnIssue, issueOf, myIssues } from '../issues.ts'
@@ -93,6 +93,7 @@ import { every } from '../every.ts'
 import { bodyOf } from '../routes/validate.ts'
 import { StartRun, TicketAction, Words } from '../../shared/api.ts'
 import { settingsRoutes } from '../routes/settings.ts'
+import { correctionRoutes } from '../routes/corrections.ts'
 import { dropLeases, shipTogether, startBatch, wakeKey } from './alertsFeed.ts'
 import { alignLater, pushConnectors } from './align.ts'
 import { continueExec } from './answers.ts'
@@ -103,7 +104,7 @@ import { awayHere, scopeOf } from './scopeView.ts'
 import { recordPatch, watchFeed } from './stream.ts'
 import { isOpen, prKey, prStateOf, settleHandovers } from './ticketHandover.ts'
 import { logged, resume } from './webhookIntake.ts'
-import { app } from './works.ts'
+import { app, workEdges } from './works.ts'
 import { commandFor } from '../skillScan.ts'
 import { planHold } from '../plans.ts'
 import { snoozedView, ticketSig, type Snoozed } from '../snooze.ts'
@@ -1665,6 +1666,7 @@ export function startTicketBoard() {
   // the codebase routes: server/routes/codebase.ts
   codebaseRoutes(app)
   setupRoutes(app, { alignLater: (only) => alignLater(only) })
+  correctionRoutes(app, { workOf: (key) => component(key, workEdges) })
   settingsRoutes(app, {
     doPoll,
     pollTickets,

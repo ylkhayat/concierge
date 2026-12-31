@@ -2391,6 +2391,7 @@ const mock = http
       res.writeHead(204)
       return res.end()
     }
+    if (p === '/typed') return json(res, { ok: true })
     // Basic or Advanced and the settings kept from Advanced (server/level.ts); one back to automatic
     if (p === '/level') return json(res, { level: setupMock.config.level, customs: setupMock.config.customs })
     if (p === '/level/reset' && req.method === 'POST') {

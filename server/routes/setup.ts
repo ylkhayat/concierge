@@ -125,6 +125,7 @@ export const setupView = async (light = false, fresh = false) => {
     brokenLinks: slow?.brokenLinks ?? [],
     skillSources: skillSources(),
     skillsFetched: slow?.fetched ?? {}, // a source not in it is being fetched
+    playbook: config.playbook ?? '', // where your standing corrections go (corrections.ts)
     reviewIn: reviewIn(),
     critInstalled: critInstalled(),
     workDir: WORK_DIR,

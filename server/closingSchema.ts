@@ -1,6 +1,7 @@
 // What each field of the closing block may hold (next.ts DECIDE_NOTE says it to the agents). Each field is checked on
 // its own, a list entry by entry, so one that is wrong costs only itself; what is left out is said, with why.
 import * as v from 'valibot'
+import { DOMAINS } from './corrections.ts'
 import { NOTE_WORDS } from './notes.ts'
 import { THREAD_WORDS } from './threads.ts'
 
@@ -63,6 +64,7 @@ const LISTS: Record<string, { needs: Check; may?: Record<string, Check> }> = {
   },
   handovers: { needs: v.looseObject({ to: text, brief: text }) },
   decided: { needs: text },
+  corrections: { needs: v.looseObject({ quote: text, rule: text, domain: word(DOMAINS) }), may: { why: text } },
   threads: {
     needs: v.pipe(
       v.looseObject({ id: v.nullish(id), thread: v.nullish(id), state: word(THREAD_WORDS) }),

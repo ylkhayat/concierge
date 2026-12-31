@@ -9,7 +9,9 @@ import { WORK_DIR, repoPath, saveConfig, userConfig, type Workspace } from '../c
 import { accounts } from '../providers.ts'
 import { CERTIFICATIONS, DATA, REGIONS, REVIEWS, ROLES, type Compliance } from '../readiness.ts'
 import { allowed as allowedLogins, whoFrom } from '../access.ts'
-import { notHere, ensureClones, validate } from '../setup.ts'
+import { notHere, ensureClones, repoOf, validate } from '../setup.ts'
+import { condition } from '../conditions.ts'
+import { playbookProblem, sendCorrections } from './corrections.ts'
 import { config, save, state, type Settings } from '../store.ts'
 import { setting } from '../paths.ts'
 import { validHost } from '../sandbox.ts'
@@ -69,6 +71,7 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
       visuals?: { orgs?: Record<string, string>; repos?: Record<string, string> }
       mergeOnGreen?: string[]
       reviewIn?: 'crit' | 'concierge'
+      playbook?: string
       repos?: Record<string, string>
       repoAccounts?: Record<string, string>
       review?: string
@@ -230,6 +233,14 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
     else if (oc?.compliance) checkCompliance(oc.compliance)
     if (b.reviewIn !== undefined && b.reviewIn !== 'crit' && b.reviewIn !== 'concierge')
       errors.push('Reviews happen in crit or in Concierge')
+    // your playbook: a repository your sign-in can write to, asked of GitHub before it is kept
+    const playbook = b.playbook?.trim() && repoOf(b.playbook)
+    if (b.playbook?.trim()) {
+      const no = playbook
+        ? await playbookProblem(playbook)
+        : 'Your playbook is a GitHub repository: owner/name or its link'
+      if (no) errors.push(no)
+    }
     if (errors.length) return c.json({ error: errors.join('. ') }, 400)
 
     const prev = userConfig().agent,
@@ -265,6 +276,7 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
           },
         }),
       ...(b.reviewIn && { reviewIn: b.reviewIn }),
+      ...(b.playbook !== undefined && { playbook: playbook || undefined }),
       ...(b.terminal && { terminal: b.terminal as 'Terminal' | 'iTerm' }),
       ...(b.workspaces && { workspaces: [...new Set(b.workspaces)] }),
       ...(typeof b.linearDesktop === 'boolean' && { linearDesktop: b.linearDesktop }),
@@ -297,6 +309,10 @@ export function settingsRoutes(app: App, { doPoll, pollTickets, allowClone, alig
         },
       }),
     })
+    if (b.playbook !== undefined) {
+      condition('playbook', undefined)
+      void sendCorrections() // (what waited for it goes now)
+    }
     if (b.skills) void rereadMethods()
     doPoll() // pick up the newly watched repos right away
     if (b.exec) pollTickets()

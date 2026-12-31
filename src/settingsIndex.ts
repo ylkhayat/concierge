@@ -34,6 +34,7 @@ export const SETTINGS_INDEX: Found[] = [
     has: 'Where you read and answer reviews',
   },
   { say: 'Organization skills', page: 'skills', has: 'Organization skills', sub: 'org' },
+  { say: 'Your playbook: where your corrections go', page: 'skills', has: 'Your playbook', sub: 'sources' },
   { say: 'Skill sources: where skills come from', page: 'skills', has: 'Skill sources', sub: 'sources' },
   {
     say: 'Which skill each feature runs: explain, brief, standup, plans',

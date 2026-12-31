@@ -37,6 +37,9 @@ export type ModelChoiceBody = v.InferOutput<typeof ModelChoice>
 /** POST /exec/:run/steer, /exec/:run/reply, /prs/:id/reply: your words to the agent. */
 // board: said on the Board slide (shared/board.ts boardHint); never refused, whatever it holds
 export const Words = v.looseObject({ text, board: v.optional(v.unknown()), model: v.optional(ModelChoice) })
+/** POST /typed: the words you typed in the box, as you send them: a correction for your playbook is quoted from these.
+ *  `on`: the box's thread ("pr:<id>", "ticket:<id>", "stack:<id of a PR of it>"). */
+export const TypedBody = v.object({ text: v.string(), on: v.string() })
 /** POST /prs/:id/threads/:thread/turns: your turn on a review thread, held until the turns are sent together. */
 export const ThreadTurn = v.looseObject({ text })
 /** POST /prs/:id/notes: your note on a box of the Board, held until the notes are sent together; and
@@ -168,6 +171,8 @@ export const ConfigBody = v.looseObject({
   visuals: v.optional(v.looseObject({ orgs: names, repos: names })),
   mergeOnGreen: list,
   reviewIn: v.optional(v.picklist(['crit', 'concierge'])),
+  /** owner/repo (or its link) your standing corrections are added to; empty: none are taken (server/corrections.ts) */
+  playbook: text,
   repos: names,
   repoAccounts: names,
   review: text,

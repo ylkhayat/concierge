@@ -74,6 +74,7 @@ export type Config = {
   accounts?: import('./providers.ts').Account[]
   // accounts you removed: every machine deletes their sign-in when it reads this, one that was off included (signin.ts)
   removedAccounts?: import('./signinRules.ts').Removed[]
+  playbook?: string // owner/repo: the private repository your standing corrections are added to (corrections.ts); unset: none are taken
   skillAutoBudgetUsd?: number // what Analyse may spend a month on its own, on the costliest skills of yours (skillAuto.ts); unset: $10
   skillsRepo?: string | string[] // git checkouts of your skills (e.g. ~/.claude, ~/.claude/private): pulled every hour, so a second machine keeps up
   // Basic (unset) or Advanced: how much of Concierge to tune (level.ts); the same on every machine and browser
@@ -446,6 +447,7 @@ function resolve(u: UserConfig): Config {
     ...u,
     // was `company` before it was the compliance profile: read from there until the next save moves it
     compliance: u.compliance ?? (u as { company?: Config['compliance'] }).company,
+    playbook: u.playbook, // (named here, so one taken off on another machine is off here too: Object.assign keeps what is absent)
     exec: { ...DEFAULTS.exec, ...u.exec },
     agent: {
       ...DEFAULTS.agent,

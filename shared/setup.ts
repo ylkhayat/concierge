@@ -6,7 +6,7 @@ import type { Item } from './inbox.ts'
 import type { AnyState } from './workState.ts'
 
 /** The Settings page where it is put right. */
-type Page = 'connections' | 'accounts' | 'limits' | 'spend' | 'machines'
+type Page = 'connections' | 'accounts' | 'limits' | 'spend' | 'machines' | 'skills'
 type Condition = { title: string; page: Page } & (
   { home: 'setup'; state: 'signin' | 'halted' | 'decide'; act: string } | { home: 'machines' }
 )
@@ -75,6 +75,7 @@ export const CONDITIONS = {
   versions: { home: 'machines', title: 'A machine runs an older version', page: 'machines' },
   replica: { home: 'machines', title: 'A copy is not in step', page: 'machines' },
   'secrets-backup': { home: 'machines', title: 'The keys are not backed up', page: 'machines' },
+  playbook: { home: 'machines', title: 'Your corrections can’t reach your playbook', page: 'skills' },
   'same-plan': { home: 'machines', title: 'Two accounts share one plan', page: 'machines' },
   'state-differed': { home: 'machines', title: 'Two machines had different work', page: 'machines' },
   'state-taken-back': { home: 'machines', title: 'A machine started from an older state', page: 'machines' },

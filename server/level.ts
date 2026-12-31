@@ -275,6 +275,14 @@ const KNOBS: Knob[] = [
     reset: (u) => ({ config: { connections: { ...u.connections, skillSets: undefined } } }),
   },
   {
+    // where your standing corrections go (corrections.ts)
+    id: 'playbook',
+    label: 'Your playbook',
+    page: 'skills',
+    value: (u) => u.playbook || undefined,
+    reset: () => ({ config: { playbook: undefined } }),
+  },
+  {
     // what Analyse may spend a month on its own (skillAuto.ts): $10 unless set
     id: 'skillAutoBudget',
     label: 'Analysis budget a month',

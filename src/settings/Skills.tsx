@@ -2,6 +2,7 @@ import { ArrowUpRight, CircleAlert, CircleCheck, Plus, Sparkles, Wand, X } from 
 import { useMachineName } from '../machineNames.ts'
 import { Tabs } from '../components/Tabs.tsx'
 import { AddRow } from './AddRow.tsx'
+import { Playbook } from './Playbook.tsx'
 import { useEffect, useState } from 'react'
 import type { SetupView } from '../../server/index.ts'
 import { api } from '../lib.ts'
@@ -283,6 +284,7 @@ export function Skills({
             )}
           </div>
         </Group>
+        <Playbook repo={setup.playbook} saveConfig={saveConfig} />
         {!basic && <AutoBudget saveConfig={saveConfig} />}
         {!basic && (
           <Button

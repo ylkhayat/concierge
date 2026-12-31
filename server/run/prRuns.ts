@@ -72,6 +72,7 @@ import { byYou, launched } from '../launches.ts'
 import { recordReplies, repliesIn } from '../replies.ts'
 import { conclude, threadsIn } from '../threads.ts'
 import { applyNotes, notesIn } from '../notes.ts'
+import { CORRECTIONS_NOTE } from '../corrections.ts'
 import { WATCH_NOTE, watchesIn } from '../watch.ts'
 import { retryDelay, whyEnded } from '../outcome.ts'
 import { limitHit, refusedForLimit } from '../usage.ts'
@@ -1339,6 +1340,7 @@ export function start(pr: Pr, on?: string) {
           graphFact(pr.repo, pr.base) +
           contractNote(pr.mine ? 'revise' : 'review', { crit: reviewIn() !== 'concierge' }) +
           DECIDE_NOTE +
+          (config.playbook ? CORRECTIONS_NOTE : '') +
           keptMethod('everyRun') +
           levelNote() +
           skillsNote() +

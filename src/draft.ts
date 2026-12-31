@@ -43,8 +43,19 @@ export function useDraft(key: string) {
   return [text, setText] as const
 }
 
+// what the page itself put in a draft (a suggestion, a passage asked about): not words you typed
+const given = new Map<string, string[]>()
+export const give = (key: string, text: string) => void given.set(key, [...(given.get(key) ?? []), text.trim()])
+/** The words of `text` you typed yourself, as it is sent: what the page put in this draft is taken out, and forgotten. */
+export function typedBy(key: string, text: string): string {
+  const own = (given.get(key) ?? []).reduce((t, g) => t.replace(g, () => ''), text).trim()
+  given.delete(key)
+  return own
+}
+
 /** Add to a PR's or ticket's draft from outside its box: a quoted passage, then a blank line to write under it. */
 export function appendDraft(key: string, add: string) {
+  give(key, add)
   const now = kept.get(key) ?? stored(key)
   const v = `${now.trim() ? `${now.trimEnd()}\n\n` : ''}${add}`
   kept.set(key, v)

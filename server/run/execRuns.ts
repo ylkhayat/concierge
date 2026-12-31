@@ -78,6 +78,7 @@ import { brokenCli, mayHeal, type Repaired } from '../cliRepair.ts'
 import { recordReplies, repliesIn, skippedOf } from '../replies.ts'
 import { conclude, threadsIn } from '../threads.ts'
 import { applyNotes, notesIn } from '../notes.ts'
+import { CORRECTIONS_NOTE } from '../corrections.ts'
 import { WATCH_NOTE, watchesIn } from '../watch.ts'
 import { markNotWaiting } from '../judge.ts'
 import { retryDelay, whyEnded } from '../outcome.ts'
@@ -402,6 +403,7 @@ export function execNotes(
       (run.ids.length > 1 && !run.role ? MULTI_NOTE : '') +
       (run.role ? '' : contractNote('exec')) +
       DECIDE_NOTE +
+      (config.playbook ? CORRECTIONS_NOTE : '') +
       keptMethod('everyRun') +
       levelNote() +
       skillsNote(),

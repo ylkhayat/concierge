@@ -144,7 +144,7 @@ export async function readScopes(): Promise<string[] | undefined> {
 
 /** A REST call that keeps GitHub's status (the webhook setup tells "no admin" from "no scope"), through the same gate. */
 export async function ghCall<T = unknown>(
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
 ): Promise<{ status: number; json: T & { message?: string } }> {

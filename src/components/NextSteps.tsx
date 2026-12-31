@@ -5,7 +5,7 @@ import type { Direction } from '../../server/moves.ts'
 import type { Routed, RouteTo } from '../../server/handover.ts'
 import { laneOf, type Lane } from '../../server/lanes.ts'
 import { api, sendKey } from '../lib.ts'
-import { useDraft } from '../draft.ts'
+import { give, typedBy, useDraft } from '../draft.ts'
 import { armedCls } from '../arm.tsx'
 import { useAct } from '../act.ts'
 import { Btn, Why } from '../design/Btn.tsx'
@@ -136,6 +136,10 @@ export function NextSteps({
   const [text, setText] = useDraft(toConductor?.on ? toConductor.draft : thread)
   const typed = useRef(text)
   typed.current = text
+  const fill = (t: string) => {
+    give(thread, t)
+    setText(t)
+  }
   const box = useRef<HTMLTextAreaElement>(null)
   // the dock adds its moves to the page's commands: the panes, the places, a PR or ticket by number, a settings search
   const moves = useMemo(
@@ -148,7 +152,7 @@ export function NextSteps({
               hint: i.hint,
               group: i.group,
               cmd: i.cmd,
-              run: () => (i.fill ? setText(i.fill) : hooks.go(i.action)),
+              run: () => (i.fill ? fill(i.fill) : hooks.go(i.action)),
             }))
             .concat(
               hooks.conductor && /^\/\S*$/.test(text)
@@ -181,7 +185,7 @@ export function NextSteps({
                     hint: x.hint,
                     group: x.group ?? 'Here',
                     cmd: `${x.fill.trim()} …`,
-                    run: () => setText(x.fill),
+                    run: () => fill(x.fill),
                   }))
                 : [],
             )
@@ -405,9 +409,20 @@ export function NextSteps({
    * words stay in the box until they are taken, then show in the conversation; without one they show there at once and
    * come back if it fails. Either way why is under them.
    */
+  // what you typed, for your playbook to quote a correction from (server/corrections.ts), one after the other. One that
+  // fails says nothing: your message goes on
+  const unheard = useRef<{ text: string; on: string }[]>([])
+  const hear = useAct(async () => {
+    for (let t = unheard.current.shift(); t; t = unheard.current.shift()) await api('/typed', t)
+  })
   const running = useRef(0) // which of the pooled acts the run now starting belongs to
   const runSend = async (words: string, via?: (said: string) => Promise<unknown>): Promise<void> => {
     const idx = running.current // (this run's act: read before anything awaits)
+    const own = typedBy(thread, words)
+    if (own) {
+      unheard.current.push({ text: own, on: via ? (journey ?? thread) : thread })
+      void hear.run()
+    }
     // suggestions picked over the box: their steers and your words go to the agent as one message
     const said = extra ? (attach!.merge?.(words) ?? [attach!.words(), words].filter(Boolean).join('\n\n')) : words
     // (`via`: the front desk takes them. With a To line they stay in the box, dimmed, until they are taken: a failure

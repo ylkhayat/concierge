@@ -1,4 +1,5 @@
 // --- scope: this machine or the whole fleet --------------------------------------------------------------------------
+import { isYou } from '../routes/corrections.ts'
 import { getMe } from '../github.ts'
 import { endPins, pin, pins } from '../pins.ts'
 import { infraView } from '../infra.ts'
@@ -236,6 +237,8 @@ export function startScopeView() {
             path: c.req.path + new URL(c.req.url).search,
             body: await c.req.text(),
             role: c.req.header('x-concierge-role'),
+            // who typed it is known only here, from the browser's own request
+            ...(c.req.path === '/api/typed' && { you: isYou((h) => c.req.header(h)) }),
           },
           120_000,
         )
