@@ -18,7 +18,7 @@ export function byRepo(rows: Row[]): { repo?: string; rows: Row[] }[] {
 
 export type Stand = { text: string; tone: 'idle' | 'run' | 'ok' }
 /** Published or not, then started or not. */
-export function standOf(x: Summary): { published: Stand; started: Stand; draft?: number } {
+export function standOf(x: Summary): { published: Stand; started: Stand; unsent?: number } {
   const where = x.standing?.from === 'github' ? 'on GitHub' : 'in Linear'
   const published: Stand = !x.made
     ? { text: 'Local only', tone: 'idle' }
@@ -32,5 +32,5 @@ export function standOf(x: Summary): { published: Stand; started: Stand; draft?:
       : s.state === 'done'
         ? { text: 'Done', tone: 'ok' }
         : { text: `Started · ${s.done} of ${s.total} done`, tone: 'run' }
-  return { published, started, ...(x.draft && { draft: x.draft }) }
+  return { published, started, ...(x.unsent && { unsent: x.unsent }) }
 }

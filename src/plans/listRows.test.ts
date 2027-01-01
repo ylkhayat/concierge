@@ -28,10 +28,10 @@ test('plans are grouped by repository, an initiative with its projects', () => {
   )
 })
 test('a plan says what is published and whether it has started', () => {
-  assert.deepEqual(standOf(s('a', { count: 4, draft: 43 })), {
+  assert.deepEqual(standOf(s('a', { count: 4, unsent: 43 })), {
     published: { text: 'Local only', tone: 'idle' },
     started: { text: 'Not started', tone: 'idle' },
-    draft: 43,
+    unsent: 43,
   })
   const b = standOf(
     s('b', { count: 46, made: 25, standing: { total: 21, done: 1, started: 12, state: 'doing', from: 'linear' } }),

@@ -91,6 +91,8 @@ export type Pending =
   | { kind: 'update'; id: string; title: string; what: string[]; patch: Patch }
   | { kind: 'link'; id: string; title: string; what: string[]; from: string; to: string }
   | { kind: 'tie'; id: string; title: string; what: string[]; first: string; then: string }
+  /** one of the planner's own (op linear-write: a label, a view…), made by writeLinear from `toWrite` */
+  | { kind: 'write'; id: string; title: string; what: string[] }
 
 const PRIORITY = ['none', 'urgent', 'high', 'medium', 'low']
 const isIssue = (n?: PlanNode) => !!n && (n.kind === 'ticket' || n.kind === 'epic')
@@ -103,7 +105,7 @@ type Tied = Pick<Plan, 'id' | 'title' | 'nodes'> & { linearProject?: string }
  * the plan's ties to other plans (in Linear, where both are projects). In the order Write makes them.
  */
 export function pendingOf(
-  p: Pick<Plan, 'id' | 'nodes' | 'links' | 'related' | 'ties' | 'tiesWritten' | 'unwritable'>,
+  p: Pick<Plan, 'id' | 'nodes' | 'links' | 'related' | 'ties' | 'tiesWritten' | 'unwritable' | 'toWrite'>,
   all: Tied[] = [],
 ): Pending[] {
   const by = new Map(p.nodes.map((n) => [n.id, n]))
@@ -171,6 +173,9 @@ export function pendingOf(
       to: l.to,
     })
   }
+  if (!github)
+    for (const [i, o] of (p.toWrite ?? []).entries())
+      if (o.op === 'linear-write') out.push({ kind: 'write', id: `w${i}`, title: o.why ?? o.mutation, what: ['new'] })
   // a tie that orders two plans, as a dependency between their projects in Linear
   if (!github)
     for (const t of p.ties ?? []) {
@@ -200,6 +205,7 @@ export function pendingText(list: Pending[]): string {
     part(n('update'), 'changed', 'changed'),
     part(n('link'), 'dependency', 'dependencies'),
     part(n('tie'), 'plan tie'),
+    part(n('write'), 'other change'),
   ]
     .filter(Boolean)
     .join(', ')

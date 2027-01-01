@@ -1,13 +1,12 @@
 // The board pane's strip: ONE row, the page's bar height, always there. At its start the plan's own link (the initiative it is
-// part of, or its projects), then what the planner is changing right now, else the draft waiting for you (its details; Apply is
-// the head's one primary), else that nothing is changing; at its end, in a width of its own, the decisions still open. Its states
+// part of, or its projects), then what the planner is changing right now, else what changed since the plan was
+// sent (its details), else nothing; at its end, in a width of its own, the decisions still open. Its states
 // take turns in the same row (a row that appears and goes pushed the board down each time a reply began or ended), and what is
 // in it is cut with an ellipsis, never wrapped. When the pane is narrow the plan's link gives way first (down to its icon and a
-// few letters), then the sentence; the buttons (Details, Discard, the open decisions) keep their words at every width.
-import { CircleHelp, Flag, Layers, Target, Ticket, Trash2 } from 'lucide-react'
+// few letters), then the sentence; the buttons (Details, the open decisions) keep their words at every width.
+import { CircleHelp, Flag, Layers, Target, Ticket } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Plan } from '../../server/plans.ts'
-import { Button } from '../design/Button.tsx'
 import { Cluster } from '../design/layout/Cluster.tsx'
 import { Menu } from '../design/Menu.tsx'
 import { Spinner } from '../design/Spinner.tsx'
@@ -16,24 +15,22 @@ import type { NowLine } from './dock.ts'
 
 export function PaneStrip({
   now,
-  draft,
+  changes,
   lead,
   tbd,
   nodes,
   onTbd,
-  onDiscard,
   skip,
 }: {
   /** the plan's boxes: a decision says which box it hangs over, and under which epic */
   nodes?: Plan['nodes']
   now: NowLine
-  /** the draft waiting, drawn by the scenario bar in this row (its details open from it) */
-  draft?: ReactNode
+  /** what changed since it was sent, drawn in this row (its details open from it) */
+  changes?: ReactNode
   /** at the start: a menu chip (part of, its projects) */
   lead?: ReactNode
   tbd?: Plan['tbd']
   onTbd: (id: string) => void
-  onDiscard?: () => void
   /** ends the challenge under way */
   skip?: ReactNode
 }) {
@@ -83,24 +80,8 @@ export function PaneStrip({
         {lead}
         {/* never narrower than what must stay whole in it (min-content: the sentence counts for its floor only) */}
         <span data-strip={now.kind} className="flex min-w-min flex-1 items-center gap-2">
-          {draft && now.kind === 'draft' ? (
-            <>
-              {draft}
-              {onDiscard && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon={Trash2}
-                  label="Discard"
-                  tip="Discard the draft"
-                  onClick={onDiscard}
-                  className="shrink-0"
-                >
-                  {/* (a pane with little room keeps the bin alone: planboard.css) */}
-                  <span className="strip-word">Discard</span>
-                </Button>
-              )}
-            </>
+          {changes && now.kind === 'changed' ? (
+            changes
           ) : now.kind === 'idle' ? null : (
             <span
               role="status"

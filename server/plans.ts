@@ -82,8 +82,16 @@ function queued<T>(id: string, f: () => Promise<T>): Promise<T> {
   )
   return r
 }
+const prdBase = (p: Plan) => p.prdHeld?.text || p.prd?.text || ''
+/** What is held for the PRD, with Product's part as the planner last rewrote it (op prd, among the plan's changes). */
+const heldNow = (p: Plan): Plan['prdHeld'] => {
+  const o = p.scenario?.ops.findLast((x) => x.op === 'prd')
+  return o?.op === 'prd'
+    ? { text: withProduct(p.title, prdBase(p) || compose(p.title, ''), o.product), at: p.scenario!.at, product: true }
+    : p.prdHeld
+}
 /** The PRD as Concierge has it: what is held for it (not published yet), else the document as last read. */
-const prdText = (p: Plan) => p.prdHeld?.text || p.prd?.text || ''
+const prdText = (p: Plan) => heldNow(p)?.text || p.prd?.text || ''
 const hold = (p: Plan, text: string, product = false) => {
   p.prdHeld = { text, at: new Date().toISOString(), ...((product || p.prdHeld?.product) && { product: true }) }
   save()
@@ -95,7 +103,7 @@ const hold = (p: Plan, text: string, product = false) => {
  */
 const writeGround = (id: string) => {
   const p = planOf(id)
-  if (p?.ground) hold(p, withCode(p.title, prdText(p) || compose(p.title, ''), groundMd(p.ground)))
+  if (p?.ground) hold(p, withCode(p.title, prdBase(p) || compose(p.title, ''), groundMd(p.ground)))
 }
 /**
  * Publish what is held for the PRD: the document is read as it is now, the held parts are put in it (mergeHeld), and
@@ -104,6 +112,7 @@ const writeGround = (id: string) => {
 export async function publishPrd(id: string) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
+  mergePrd(p)
   if (!p.prdHeld) return p
   await queued(id, async () => {
     await readPrd(p)
@@ -158,7 +167,7 @@ export function addDecision(id: string, text: string, from?: string) {
     const said = text.trim().replace(/\s+/g, ' ').slice(0, 400)
     if (partsOf(prdText(p)).eng.includes(said.slice(0, 80))) return // said already
     const line = `- ${new Date().toISOString().slice(0, 10)}: ${said}${from ? ` (${from})` : ''}`
-    hold(p, withDecision(prdText(p) || compose(p.title, ''), line))
+    hold(p, withDecision(prdBase(p) || compose(p.title, ''), line))
   })
 }
 /** The plan's PRD as the page shows it: read fresh from Linear. */
@@ -301,7 +310,7 @@ export async function prdView(id: string) {
     repo,
     reads,
     // what is shown is what Concierge has; `held` says what of it the document does not have yet
-    held: heldOf(p.prd?.text ?? '', p.prdHeld?.text, p.prdHeld?.product),
+    held: heldOf(p.prd?.text ?? '', heldNow(p)?.text, heldNow(p)?.product),
     // what it rests on, each as it stands against when it was written, and whether any moved
     ...(await agreementRests(p)),
     ...partsOf(prdText(p)),
@@ -445,7 +454,7 @@ async function codeFor(step: Feature, p: Plan, provider: ProviderId): Promise<Co
     const here = await readyHere({ repo, pulls: [], ...groundAt(p), asIs: true }).catch(() => undefined)
     return here && { ...here, repo }
   }
-  const nodes = seenBefore(p).nodes,
+  const nodes = planNow(p).nodes,
     text = nodes.map((n) => `${n.title} ${n.description ?? ''}`).join('\n'),
     ids = nodes.flatMap((n) => n.created?.identifier ?? []).filter((x) => /^[A-Za-z]\w*-\d+$/.test(x))
   return codeOf({ repo, pulls: await pullsIn(repo, text, ids), ...groundAt(p) }, provider)
@@ -503,8 +512,9 @@ export function setPlan(
   return p
 }
 
-// Undo and redo: the board before each change (an edit of yours, a scenario move, a whole planner turn), in memory and
-// per plan. What reaches Linear (apply, create, sync) can't be taken back there, so it ends the history.
+// Undo and redo: the board before each change (an edit of yours, a move, a whole planner turn), in memory and per plan.
+// What reaches Linear (create, sync) can't be taken back there, so it ends the history. (A reply's own changes can be
+// taken out later too, and after a restart: they are kept apart in `scenario` until the plan is sent.)
 // ponytail: 50 whole snapshots of nodes and links; diffs if a big project makes that heavy
 type Snap = Pick<Plan, 'nodes' | 'links' | 'scenario'>
 const hist = new Map<string, { past: Snap[]; future: Snap[] }>()
@@ -529,8 +539,9 @@ export const withHistory = <T extends Plan | undefined>(p: T) =>
     redo: hist.get(p.id)?.future.length ?? 0,
     repo: repoOf(p),
     tied: tiedView(p),
-    flow: flowOf(p, plans()),
-    pending: pendingOf(p, plans()),
+    flow: flowOf(planNow(p), plans().map(planNow)),
+    prdHeld: heldNow(p),
+    pending: pendingOf(planNow(p), plans().map(planNow)),
   }
 /**
  * Why these tickets should not start yet, if one of them is in a plan that waits for another plan or was replaced by
@@ -583,36 +594,67 @@ export function undoRedo(id: string, back: boolean) {
   return p
 }
 
-/** The plan with its draft applied: what is on the map as the planner sees it (a ticket drafted counts as there). */
-const seenBefore = (p: Plan) => (p.scenario?.ops.length ? { ...applyAll(p, p.scenario.ops), ground: p.ground } : p)
+/**
+ * The plan as it is now: its items with every change since it was last sent (`scenario`: the planner's and yours, each
+ * with its turn). There is one plan; the changes are only kept apart so that a reply can be taken out, and the board can
+ * show what is new. Whoever reads a plan's items reads them here.
+ */
+export function planNow(p: Plan): Plan {
+  const ops = p.scenario?.ops
+  if (!ops?.length) return p
+  const writes = ops.filter((o) => o.op === 'linear-write')
+  return {
+    ...applyAll(p, ops),
+    ground: p.ground,
+    ...(writes.length && { toWrite: [...(p.toWrite ?? []), ...writes] }),
+  }
+}
+const mergePrd = (p: Plan) => {
+  if (!p.scenario?.ops.some((o) => o.op === 'prd')) return
+  hold(p, heldNow(p)!.text, true)
+  p.scenario.ops = p.scenario.ops.filter((o) => o.op !== 'prd')
+}
+/** The changes made the plan's own items, the first `n` of them or all: as it is sent, or when there are very many. */
+export function mergeChanges(p: Plan, n = Infinity) {
+  mergePrd(p)
+  const ops = p.scenario?.ops ?? []
+  for (const o of ops.slice(0, n)) {
+    apply(p, o, o.turn ? 'agent' : 'you')
+    if (o.op === 'linear-write') (p.toWrite ??= []).push(o)
+  }
+  p.scenario = ops.length > n ? { ...p.scenario!, ops: ops.slice(n) } : undefined
+}
+const MOST = 400 // changes kept apart: past it the older half is merged (never dropped)
+const roomFor = (p: Plan) => (p.scenario?.ops.length ?? 0) >= MOST && mergeChanges(p, MOST / 2)
 
 /**
- * One change the planner drafts: kept in the scenario (tried, not applied), with its turn and its evidence, when it
- * makes sense on the map as drafted so far (a change that does nothing, like removing what Linear owns, is dropped).
+ * One change the planner makes: in the plan at once (planNow), with its turn and its evidence, when it makes sense on
+ * the map as it is (a change that does nothing, like removing what Linear owns, is dropped). Returns why not, if not.
  */
-export function draft(p: Plan, o: Op, turn: string): string | undefined {
+export function change(p: Plan, o: Op, turn: string): string | undefined {
+  roomFor(p)
   const ops = p.scenario?.ops ?? []
-  // yours win: what you moved in the draft, it no longer changes (it sees your change with the map next time)
+  // yours win: what you moved since it was last sent, it no longer changes (it sees your change with the map next time)
   const target = 'id' in o ? o.id : undefined
   if (target && ops.some((x) => !x.turn && 'id' in x && x.id === target))
-    return `${target}: you changed it in the draft, so it keeps your change`
+    return `${target}: you changed it yourself, so it keeps your change`
   // an update that renames or rewrites what is already in Linear is a Linear change (op linear), whatever the planner
-  // called it: its words and status go through Apply, its planning fields stay an update
+  // called it: its words and status go there when it is sent, its planning fields stay an update
   const node = target ? p.nodes.find((x) => x.id === target) : undefined
   if (o.op === 'update' && node?.created && (o.title !== undefined || o.description !== undefined)) {
     const { title, description, ...rest } = o
-    const said = draft(p, { op: 'linear', id: o.id, title, description, because: o.because } as Op, turn)
+    const said = change(p, { op: 'linear', id: o.id, title, description, because: o.because } as Op, turn)
     const more = Object.keys(rest).filter((k) => !['op', 'id', 'turn', 'because'].includes(k))
-    return more.length ? (draft(p, rest as Op, turn) ?? said) : said
+    return more.length ? (change(p, rest as Op, turn) ?? said) : said
   }
   if (!apply(applyAll(p, ops), o, 'agent'))
     return `${o.op}${target ? ` ${target}` : ''}: ${node?.created && o.op === 'remove' ? 'it is in Linear, so it is not removed from here' : 'it would change nothing on the map as it stands'}`
   const because = becauseOf(o.because)
-  p.scenario = { ...p.scenario, ops: [...ops, { ...o, turn, because }].slice(-500), at: new Date().toISOString() }
+  p.scenario = { ...p.scenario, ops: [...ops, { ...o, turn, because }], at: new Date().toISOString() }
   return undefined
 }
 
-/** Your moves, added to what is being tried (also while the planner drafts: its changes keep coming in beside them). */
+/** Your moves, in the plan at once (also while the planner works: its changes keep coming in beside them). */
 export function addToScenario(id: string, ops: Op[]) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
@@ -624,26 +666,25 @@ export function addToScenario(id: string, ops: Op[]) {
     .filter(({ because: _, ...o }) => !had.has(JSON.stringify(o)))
   if (!mine.length) return p
   step(p)
-  p.scenario = { ...p.scenario, ops: [...(p.scenario?.ops ?? []), ...mine].slice(-500), at: new Date().toISOString() }
+  roomFor(p)
+  p.scenario = { ...p.scenario, ops: [...(p.scenario?.ops ?? []), ...mine], at: new Date().toISOString() }
   save()
   return p
 }
 
-/** The moves being tried: replaced as a whole (the page sends every move so far); none clears it. */
+/** The changes since it was last sent, replaced as a whole (the page sends every one so far): how a reply is taken out. */
 export function setScenario(id: string, ops: Op[]) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
   step(p)
-  p.scenario = ops.length
-    ? { ops: ops.filter((o) => BOARD.has(o.op)).slice(0, 500), at: new Date().toISOString() }
-    : undefined
+  p.scenario = ops.length ? { ops: ops.filter((o) => BOARD.has(o.op)), at: new Date().toISOString() } : undefined
   save()
   return p
 }
 
 const ISSUE_UPDATE = `mutation($id: String!, $i: IssueUpdateInput!) { issueUpdate(id: $id, input: $i) { success } }`
 /**
- * The Linear writes the planner may draft (op linear-write), made on Apply: creating and changing what a plan needs
+ * The Linear writes the planner may prepare (op linear-write), made when you send the plan: creating and changing what a plan needs
  * (views, labels, issues and their relations, the project, its milestones and status posts, documents, cycles); never
  * a delete or an archive. A create takes its input; an update takes the id of what it changes (target) too.
  */
@@ -691,41 +732,13 @@ async function linearWrite(o: { mutation: string; input: Record<string, unknown>
 }
 const ISSUE_STATE = `query($id: String!, $t: String!) { issue(id: $id) { team { states(filter: { type: { eq: $t } }, first: 1) { nodes { id } } } } }`
 /**
- * Apply the scenario: every move is made in the plan, and nothing is written to the tracker. What the tracker does not
- * have yet (a changed priority or parent, a cut to Backlog, a rewrite of an item's words or state) is pending from then
- * on (planSync.ts) and goes with the next Write; the planner's other Linear writes (op linear-write) wait for it too.
- */
-export async function applyScenario(id: string) {
-  const p = planOf(id)
-  if (!p) throw new Error('No such plan')
-  if (!p.scenario?.ops.length) throw new Error('No moves to apply')
-  const results: { identifier?: string; ok: boolean; error?: string }[] = []
-  // Product's part of the PRD, rewritten (the last one drafted): held with the plan like the rest of it, published
-  // when you publish. Applying a draft sends nothing anywhere
-  const prd = [...p.scenario.ops].reverse().find((o) => o.op === 'prd')
-  if (prd?.op === 'prd') {
-    hold(p, withProduct(p.title, prdText(p) || compose(p.title, ''), prd.product), true)
-    results.push({ identifier: "PRD: Product's part (held until you publish)", ok: true })
-  }
-  for (const o of p.scenario.ops) {
-    apply(p, o, o.turn ? 'agent' : 'you')
-    if (o.op === 'linear-write') (p.toWrite ??= []).push(o)
-  }
-  p.scenario = undefined
-  p.at = new Date().toISOString()
-  forget(id)
-  save()
-  return { plan: p, results }
-}
-
-/**
  * A plan of its own for work that leaves this one: the named items and everything under them, with the links among
  * them, in a new plan of the same method, team and organization (and initiative), tied to this one. Items already in
- * Linear stay (draft refuses them). The caller's apply() then takes them off this plan's map.
+ * Linear stay (change refuses them). The caller's apply() then takes them off this plan's map.
  */
 /**
  * The planner split work out (op spinoff): the new plan exists at once, local only (nothing in a tracker), in the list
- * beside this one, and its own planner starts shaping it without being asked. Here the items leave through the draft,
+ * beside this one, and its own planner starts shaping it without being asked. Here the items leave
  * like any removal. Said twice (the planner repeats itself across turns), it is made once. Returns why not, if not.
  */
 export function spinNow(
@@ -756,7 +769,7 @@ export function spinNow(
     tie: TIE_KINDS.includes(o.tie as TieKind) ? o.tie : undefined,
   })
   if (!q) return 'spinoff: none of those items can move'
-  for (const id of ids) draft(p, { op: 'remove', id }, turn)
+  for (const id of ids) change(p, { op: 'remove', id }, turn)
   p.spun = [...(p.spun ?? []), { id: q.id, title: q.title, turn }].slice(-20)
   start(
     q.id,
@@ -765,8 +778,8 @@ export function spinNow(
   return undefined
 }
 /**
- * Everything the plan holds or held in its draft: each item as it last stood (most of a young plan lives only in its
- * draft, and what the draft removed is exactly what a split takes), and every link there was.
+ * Everything the plan holds or held since it was last sent: each item as it last stood (what was removed is exactly
+ * what a split takes), and every link there was.
  */
 export function everOf(p: Plan): Pick<Plan, 'nodes' | 'links'> {
   const nodes = new Map<string, PlanNode>(),
@@ -783,7 +796,7 @@ export function everOf(p: Plan): Pick<Plan, 'nodes' | 'links'> {
   }
   return { nodes: [...nodes.values()], links: [...links.values()] }
 }
-/** What the draft removed and no plan split out of this one holds: work that may have been meant for a plan of its own. */
+/** What was removed since it was last sent and no plan split out of this one holds: work that may have been meant for a plan of its own. */
 export function leftOut(p: Plan): PlanNode[] {
   const removed = new Set((p.scenario?.ops ?? []).flatMap((o) => (o.op === 'remove' ? [o.id] : [])))
   if (!removed.size) return []
@@ -833,16 +846,16 @@ export async function rulesCheck(id: string) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
   const rules = rulesFor(await planOrg(p))
-  // against the plan as Apply would leave it: what the draft already fixes is no longer off (and Fix won't add it again)
-  const after = p.scenario?.ops.length ? applyAll(p, p.scenario.ops) : p
+  // against the plan as it is now: what is already fixed here is no longer off (and Fix won't add it again)
+  const after = planNow(p)
   const off = offRules(after, rules),
     before = new Set(offRules(p, rules).map((o) => o.id)),
     still = new Set(off.map((o) => o.id))
   return { rules, off, drafted: [...before].filter((x) => !still.has(x)).length }
 }
 /**
- * Bring them in line, through the draft: a priority or a status is a change it can make itself (priority by a move,
- * which Apply writes to Linear; status by op linear); a name too long is the planner's to rewrite, so those are given back.
+ * Bring them in line, in the plan: a priority or a status is a change it can make itself (priority by a move, status by
+ * op linear; both reach Linear when you send); a name too long is the planner's to rewrite, so those are given back.
  */
 export async function rulesFix(id: string) {
   // Linear first: what changed there since the last sync (a rename by hand) isn't fixed twice
@@ -850,7 +863,7 @@ export async function rulesFix(id: string) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
   const { rules, off } = await rulesCheck(id)
-  const after = p.scenario?.ops.length ? applyAll(p, p.scenario.ops) : p
+  const after = planNow(p)
   const ops: Op[] = []
   for (const o of off) {
     const n = after.nodes.find((x) => x.id === o.id)!
@@ -904,14 +917,14 @@ export const PROTOCOL = [
   '  names on add or update: "short":"Course setup" for every goal, epic and ticket: 1 to 4 words, a name a person would say, what the board shows (its column is narrow); the title stays the whole outcome. Items on the map without one get it from you (an update with just "short") the next time you reply.',
   '  plan fields on add or update (tickets): "moscow":"must|should|could|wont", "rice":{"reach":users a quarter,"impact":0.25-3,"confidence":0-1}, "horizon":"now|next|later". Set them for every ticket you add or estimate; on items in Linear update only sets these.',
   '  readiness on add or update: "covers":["dpia"] (the obligations a ticket covers, by id), "risk":{"likelihood":1-3,"impact":1-3,"note":"…"} (a risk it carries or mitigates).',
-  '  propose: {"op":"propose","why":"…","ops":[{"op":"move",…},…]} (a scenario for the product manager to try: moves only, nothing applied; use it when asked to propose, cut, sequence or re-plan)',
-  '  linear: {"op":"linear","id":"AI-1640","title":"…","description":"…","state":"triage|backlog|unstarted|started|completed|canceled"} an item already in Linear (its id is its Linear identifier): its title, description or status there. Any of them; use it whenever the product manager asks to rename, normalize, move to Backlog/Todo, close or cancel what is in Linear. It goes into the draft like every change, and Apply writes it to Linear; never tell them you cannot change Linear.',
-  '  linear-write: {"op":"linear-write","mutation":"customViewCreate","input":{…Linear\'s GraphQL input…},"target":"id for an update","why":"in a few words"} anything else in Linear: a custom view, a label, a relation between issues, a comment on an issue (commentCreate, input issueId and body), the project, a milestone, a project status post, a document, a cycle (customViewCreate/Update, issueLabelCreate/Update, issueCreate/Update, issueRelationCreate, commentCreate, projectUpdate, projectMilestoneCreate/Update, projectUpdateCreate, documentCreate/Update, cycleCreate/Update). Read Linear first for the ids it needs (team, project, labels, states). It goes into the draft; Apply makes it. Deleting and archiving are left to the product manager.',
-  '  prd:    {"op":"prd","product":"## Goal\\n…the whole new Product part as markdown, newlines escaped as \\n, on this one line…","why":"in a few words"} (the field is "product") the PRD\'s Product part (what product and engineering agreed): rewrite it when the product manager agrees something new or asks you to write it down. It goes into the draft; Apply writes it.',
+  '  propose: {"op":"propose","why":"…","ops":[{"op":"move",…},…]} (moves only, with one reason for all of them; use it when asked to propose, cut, sequence or re-plan)',
+  '  linear: {"op":"linear","id":"AI-1640","title":"…","description":"…","state":"triage|backlog|unstarted|started|completed|canceled"} an item already in Linear (its id is its Linear identifier): its title, description or status there. Any of them; use it whenever the product manager asks to rename, normalize, move to Backlog/Todo, close or cancel what is in Linear. It goes into the plan like every change, and reaches Linear when they send the plan; never tell them you cannot change Linear.',
+  '  linear-write: {"op":"linear-write","mutation":"customViewCreate","input":{…Linear\'s GraphQL input…},"target":"id for an update","why":"in a few words"} anything else in Linear: a custom view, a label, a relation between issues, a comment on an issue (commentCreate, input issueId and body), the project, a milestone, a project status post, a document, a cycle (customViewCreate/Update, issueLabelCreate/Update, issueCreate/Update, issueRelationCreate, commentCreate, projectUpdate, projectMilestoneCreate/Update, projectUpdateCreate, documentCreate/Update, cycleCreate/Update). Read Linear first for the ids it needs (team, project, labels, states). It waits with the plan and is made when they send it. Deleting and archiving are left to the product manager.',
+  '  prd:    {"op":"prd","product":"## Goal\\n…the whole new Product part as markdown, newlines escaped as \\n, on this one line…","why":"in a few words"} (the field is "product") the PRD\'s Product part (what product and engineering agreed): rewrite it when the product manager agrees something new or asks you to write it down. It goes into the plan, and reaches Linear when they send it.',
   '  decision: {"op":"decision","text":"one sentence"} an engineering decision settled in this conversation (an approach chosen, a constraint found): added to the PRD\'s Engineering decisions, held with the plan until the product manager publishes.',
   '  move:   {"op":"move","id":"t3","rank":2.5,"parent":"e2","priority":1,"estimate":5,"cut":true} (its place in the order of work, under which epic, how urgent, how big, or cut to Later and back with cut:false; works on items in Linear too)',
   '  remove: {"op":"remove","id":"t3"} (its children go too)',
-  '  spinoff: {"op":"spinoff","title":"Knows me","brief":"what the new plan is for, in a few sentences","ids":["e4"],"tie":"needs|parallel|feeds"} work that leaves this plan for a plan of its own (the product manager says "move it to another project", "split this out", "its own project", or picks such an answer): the new plan is made at once, local only (nothing in Linear), with those items and everything under them, tied to this one (tie as the new plan reads it: needs = it starts after this one; parallel = beside it; feeds = it comes first); it shows in the list of plans and its own planner starts shaping it by itself. The items leave this map with the draft. Do it yourself the moment it is decided, without asking again: use it instead of remove, never only a sentence in the PRD. Say in one line that the new plan exists and is being shaped, then carry on with this one. Items already in Linear cannot move this way: say so.',
+  '  spinoff: {"op":"spinoff","title":"Knows me","brief":"what the new plan is for, in a few sentences","ids":["e4"],"tie":"needs|parallel|feeds"} work that leaves this plan for a plan of its own (the product manager says "move it to another project", "split this out", "its own project", or picks such an answer): the new plan is made at once, local only (nothing in Linear), with those items and everything under them, tied to this one (tie as the new plan reads it: needs = it starts after this one; parallel = beside it; feeds = it comes first); it shows in the list of plans and its own planner starts shaping it by itself. The items leave this map. Do it yourself the moment it is decided, without asking again: use it instead of remove, never only a sentence in the PRD. Say in one line that the new plan exists and is being shaped, then carry on with this one. Items already in Linear cannot move this way: say so.',
   '  link:   {"op":"link","from":"t1","to":"t2"} (t1 has to be done before t2) · unlink: the same with "unlink"',
   '  vision: {"op":"vision","text":"…"} (only when told you may)',
   '  ask:    {"op":"ask","q":"Should a paused member still get product emails?","options":["Yes, all of them","Only billing emails","None"],"pick":1}',
@@ -928,14 +941,14 @@ export const PROTOCOL = [
   'A ticket you can\'t write well yet (a decision is open, it needs investigation, the size is unknown) gets "refine": what it still needs, in a few words; clear it with "refine":"" once it is settled.',
   "ids are short and stable (g, e1, m2, t7). priority: 1 urgent, 2 high, 3 medium, 4 low. A ticket's description is markdown.",
   'The map as it stands comes with every message: the product manager may have changed it by hand. Keep their changes; touch only what the message asks for, and never re-add what is there.',
-  'Your changes to the map (add, update, remove, link, unlink, move) are a draft: the product manager sees each one highlighted as you make it, and applies the draft or not. The map you get shows the draft so far, with "draft" listing the ids it changes; build on it, and never apply it yourself.',
+  'Your changes to the map (add, update, remove, link, unlink, move) are in the plan as soon as you make them: the product manager sees each one highlighted, and can take out what a reply changed. Nothing leaves Concierge until they press Send. "changed" on the map you get lists the ids changed since it was last sent. Say what you changed, never that it waits to be applied or that it is a draft.',
   'When a change rests on something you looked up or were told (a metric, a ticket, an incident, a doc, the brief), add evidence to its op: "because":[{"source":"amplitude","text":"Pause clicks 4x since October","url":"https://…"}] (source: the tool or linear:ENG-12, brief, you; text under 15 words). Look things up with your read-only tools when a decision depends on real data; the evidence goes on the change, not in the prose.',
   'Items already in Linear have their identifier as id (e.g. ENG-12) and a state: never remove them. You may change them like any other item (their words and status with op linear, the rest with update or move): everything is planned here first, and nothing reaches Linear or GitHub until the product manager writes the plan there.',
   "The PRD is the agreement: its Product part wins over the brief, your ideas and the developer's preferences. Plan within it; when a ticket or a request goes against it, say so and propose a change to it (op prd) instead of planning around it.",
 ].join('\n')
 /** What a quick question is answered from: the plan in short, and in full the part it is about. Pure. */
 export function quickContext(p: Plan, about: string | undefined, all: Plan[]): string {
-  const seen = p.scenario?.ops.length ? applyAll(p, p.scenario.ops) : p
+  const seen = planNow(p)
   const line = (n: PlanNode) =>
     `- ${n.id} [${n.kind}${n.state ? `, ${n.state.name}` : ''}${n.estimate ? `, ${n.estimate} pt` : ''}${n.parent ? `, under ${n.parent}` : ''}] ${n.title}${n.refine ? ` (still needs: ${n.refine})` : ''}`
   const under = (id: string): PlanNode[] =>
@@ -1019,7 +1032,7 @@ function othersNote(p: Plan): string {
   uses('plans', p.org ?? '')
   const one = (x: Plan) => {
     uses('plan', x.id)
-    const goal = x.nodes.find((n) => n.kind === 'goal')?.title
+    const goal = planNow(x).nodes.find((n) => n.kind === 'goal')?.title
     const about = (x.brief || goal || '').replace(/\s+/g, ' ').trim().slice(0, 220)
     return `- [[${x.title}]]${x.kind === 'initiative' ? ' (initiative)' : ''}${about ? `: ${about}` : ''}`
   }
@@ -1065,7 +1078,7 @@ export function resumeCut(id: string) {
 const challenging = new Map<string, AbortController>() // those of THIS process, by plan
 /** Whether it is challenged once it has tickets: only where the skill for it is installed. */
 const dueNow = async (p: Plan) =>
-  challengeDue(seenBefore(p), plans()) && !!(await skillPath(skillFor('challenge')).catch(() => undefined))
+  challengeDue(planNow(p), plans().map(planNow)) && !!(await skillPath(skillFor('challenge')).catch(() => undefined))
 async function startChallenge(p: Plan, o?: Pick<Challenge, 'before'>) {
   const before = o ? o.before : p.challenge?.before, // (none given: one a restart cut, run again)
     tries = o ? 0 : (p.challenge?.tries ?? 0)
@@ -1109,9 +1122,8 @@ async function judge(p: Plan, update?: 'all' | 'code') {
         true,
       )
     }
-    const seen = seenBefore(p),
-      drafted = p.scenario?.ops.findLast((o) => o.op === 'prd')
-    const pitch = drafted?.op === 'prd' ? drafted.product : (partsOf(prdText(p)).product ?? '')
+    const seen = planNow(p),
+      pitch = partsOf(prdText(p)).product ?? ''
     const prompt = challengePrompt(seen, pitch, await skillBody(skillFor('challenge')), code)
     if (skipped()) return
     p.challenge!.read = code && {
@@ -1158,7 +1170,7 @@ async function afterUpdate(p: Plan, ok: boolean) {
 export async function challengeNow(id: string) {
   const p = planOf(id)
   if (!p || p.idea || p.kind === 'initiative') throw new Error('Only a project is challenged')
-  const seen = seenBefore(p)
+  const seen = planNow(p)
   if (!seen.nodes.length) throw new Error('There is nothing to challenge yet')
   if (overBudget()) throw new Error('Today’s budget is reached')
   await skillBody(skillFor('challenge')) // (not installed: it says so)
@@ -1272,9 +1284,9 @@ async function turn(p: Plan, text: string, again: boolean, quiet: boolean) {
   // the method is the planning skill picked for this plan, else the one in Settings → Skills (method.ts)
   const skill = p.idea ? '' : await skillBody(p.skill || slot('plan'))
   // a big project's map: each item short (its description cut), and Linear's own marked by its state
-  // the map as drafted so far, and which items the draft changes
-  const seen = p.scenario?.ops.length ? applyAll(p, p.scenario.ops) : p
-  const drafted = [
+  // the map as it is now, and which items changed since it was last sent
+  const seen = planNow(p)
+  const changed = [
     ...new Set((p.scenario?.ops ?? []).map((o) => ('id' in o ? o.id : 'to' in o ? o.to : '')).filter(Boolean)),
   ]
   const map = JSON.stringify({
@@ -1284,7 +1296,7 @@ async function turn(p: Plan, text: string, again: boolean, quiet: boolean) {
       ...(state && { state: state.name }),
     })),
     links: seen.links,
-    ...(drafted.length && { draft: drafted }),
+    ...(changed.length && { changed }),
     ...(p.tbd?.length && { tbd: p.tbd }),
   })
   const proj =
@@ -1318,7 +1330,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       })()
     : 'There is no PRD yet: once something is agreed, write it down with op prd.'
   const told = p.refused?.length
-    ? `Your last changes that did not go into the draft (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n`
+    ? `Your last changes that did not go into the plan (so they are not on the map):\n${p.refused.map((x) => `- ${x}`).join('\n')}\n\n---\n\n`
     : ''
   p.refused = undefined
   // what this turn reads is what the agreement it writes rests on (deps.ts): recorded from here on
@@ -1328,7 +1340,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   // the code is; any other turn works from what Concierge holds, with the code beside it when it is on this machine
   const repo = repoOf(p),
     provider = providerFor('review', repo),
-    needs = !p.idea && (reads.has(id) || (!p.ground && !plannedBefore(seenBefore(p))))
+    needs = !p.idea && (reads.has(id) || (!p.ground && !plannedBefore(planNow(p))))
   const found = await codeFor(needs ? 'ground' : 'plan', p, provider),
     here = found && 'sha' in found ? found : undefined,
     sha = here?.sha
@@ -1340,7 +1352,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const due = await dueNow(p),
     challengeTold = challengeNote(p.challenge)
   const groundTold = [
-    groundNote(p.ground, readable, plannedBefore(seenBefore(p))),
+    groundNote(p.ground, readable, plannedBefore(planNow(p))),
     challengeTold,
     readable && !here.on ? graphFact(repo) : '', // (the graph of this machine)
     othersNote(p),
@@ -1356,10 +1368,10 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
         : `This plan is for the repository ${repo}. Its code is not in this turn; work from what is below. When the answer needs the code itself, write only this line, and the turn runs again where the code is: @op {"op":"code"}\n\n---\n\n`
   const out = p.idea ? [] : leftOut(p)
   const outNote = out.length
-    ? `Removed in the draft and in no other plan (no plan was made for them; they can still be split out by id, though they are off the map): ${out.map((n) => `${n.id} "${n.title}"`).join(', ')}. If the product manager meant any of them for a plan of its own, make it now with op spinoff; saying so in the PRD makes no plan.\n\n---\n\n`
+    ? `Removed from this plan and in no other plan (no plan was made for them; they can still be split out by id, though they are off the map): ${out.map((n) => `${n.id} "${n.title}"`).join(', ')}. If the product manager meant any of them for a plan of its own, make it now with op spinoff; saying so in the PRD makes no plan.\n\n---\n\n`
     : ''
   const umbrella = [planLevelNote(), initiativeText(p, plans())].filter(Boolean).join('\n\n')
-  const ideaPrompt = `${repoNote}${earlier}${planLevelNote() ? `${planLevelNote()}\n\n---\n\n` : ''}${aroundText(p, plans())}\n\n---\n\n${quick ? `${quick}\n\n---\n\n` : ''}${told}${first ? `The idea, "${p.title}":\n${p.brief || '(none yet: ask what it is)'}\n\n---\n\n` : `The idea as kept now (the brief is yours to rewrite):\n${p.brief}\n\n---\n\n`}${text}`
+  const ideaPrompt = `${repoNote}${earlier}${planLevelNote() ? `${planLevelNote()}\n\n---\n\n` : ''}${aroundText(p, plans().map(planNow))}\n\n---\n\n${quick ? `${quick}\n\n---\n\n` : ''}${told}${first ? `The idea, "${p.title}":\n${p.brief || '(none yet: ask what it is)'}\n\n---\n\n` : `The idea as kept now (the brief is yours to rewrite):\n${p.brief}\n\n---\n\n`}${text}`
   const prompt = p.idea
     ? ideaPrompt
     : `${earlier}${umbrella ? `${umbrella}\n\n---\n\n` : ''}${repoNote}${groundTold ? `${groundTold}\n\n---\n\n` : ''}${told}${outNote}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
@@ -1465,7 +1477,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
         }
       }
     } else if (o && BOARD.has(o.op)) {
-      const no = held(seenBefore(p), o, grounded) ?? draft(p, o, turn)
+      const no = held(planNow(p), o, grounded) ?? change(p, o, turn)
       if (no) refused.push(no)
       else drew = true
     } else if (o?.op === 'challenge') tookChange(p.challenge, o)
@@ -1532,10 +1544,10 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     // a provider that doesn't stream: its whole answer, read at once
     if (!streamed && final) for (const l of final.split('\n')) line(l)
     else if (pending) line(pending)
-    // what didn't go into the draft, said under the reply and told to the planner at its next turn, so it never says
+    // what didn't go into the plan, said under the reply and told to the planner at its next turn, so it never says
     // a change landed when it didn't
     const notes = refused.length
-      ? `\n\n_Not in the draft:_\n${[...new Set(refused)]
+      ? `\n\n_Not in the plan:_\n${[...new Set(refused)]
           .slice(0, 12)
           .map((x) => `- ${x}`)
           .join('\n')}`
@@ -1568,7 +1580,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     // brought up to date for its challenge, which goes on now
     if (p.challenge?.step === 'update' && p.challenge.state === 'running') return void afterUpdate(p, !fail)
     // its first tickets are drafted: challenged now, once. Else an ended one goes on
-    const first = due && !p.challenge && seenBefore(p).nodes.some((n) => n.kind === 'ticket')
+    const first = due && !p.challenge && planNow(p).nodes.some((n) => n.kind === 'ticket')
     if (!fail && first && fleet.mayWrite()) void startChallenge(p, {})
     else if (!fail) afterChallenge(p)
     // an assessment it wrote that was not kept (or kept with no directions to choose between) is asked again by
@@ -1647,6 +1659,7 @@ export async function create(id: string) {
   if (o?.tracker === 'github') return createOnGithub(p, o)
   if (!p.team) throw new Error('Pick a Linear team first')
   if (p.creating || p.busy) throw new Error('Wait for it to finish')
+  mergeChanges(p)
   Object.assign(p, { creating: true, error: undefined })
   forget(id)
   save()
@@ -1772,7 +1785,7 @@ const linearProjectOf = (p: Plan | undefined) => {
 }
 /**
  * What is pending on items Linear already has (planSync.ts), written: each item's changed fields, the plan's ties as
- * dependencies between projects, and the planner's other writes kept from applied drafts. One that Linear refuses is
+ * dependencies between projects, and the planner's other writes. One that Linear refuses is
  * said and the rest go on; what was written is no longer pending.
  */
 async function writeLinear(p: Plan): Promise<string[]> {
@@ -1931,6 +1944,7 @@ async function createOnGithub(p: Plan, o: Org) {
   const repo = repoOf(p) && o.repos.includes(repoOf(p)!) ? repoOf(p)! : o.repos[0] // the plan's own repository, when it is one of the organization's
   if (!repo) throw new Error(`${o.owner} has no repository here to put the issues in: add one in Settings → Workspaces`)
   if (p.creating || p.busy) throw new Error('Wait for it to finish')
+  mergeChanges(p)
   Object.assign(p, { creating: true, error: undefined })
   forget(p.id)
   save()
@@ -2347,6 +2361,7 @@ export function splitIntoProjects(id: string): Plan[] {
   if (!i) throw new Error('No such plan')
   if (i.kind !== 'initiative') throw new Error('Only an initiative splits into projects')
   if (i.busy) throw new Error('Wait for the planner to finish')
+  mergeChanges(i)
   const made = projectsOf(i).map((x) => {
     const p = newPlan(x.title, x.brief, i.method, PROJECT_WEEKS, i.org, undefined, i.id)
     Object.assign(p, { nodes: x.nodes, links: x.links, ...(i.team && { team: i.team }) })

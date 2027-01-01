@@ -43,7 +43,7 @@ const TOOK = {
 } as const
 const waits = (c: NonNullable<Plan['challenge']>) => c.conclusion?.verdict === 'rethink' && !c.settled
 
-/** Over the pitch, in one line, while it matters to it: under way, waiting for you, or its changes still in the draft. */
+/** Over the pitch, in one line, while it matters to it: under way, waiting for you, or its changes not sent yet. */
 export function ChallengeLine({ p, open }: { p: Plan; open: () => void }) {
   const c = p.challenge,
     k = c?.conclusion
@@ -136,7 +136,7 @@ function NotIn({ p }: { p: Plan }) {
       {p.busy
         ? 'The planner is at work. These are not in the plan yet.'
         : n
-          ? `Not in the plan or its tickets yet. Answer the planner’s ${n === 1 ? 'question' : `${n} questions`} and it drafts them.`
+          ? `Not in the plan or its tickets yet. Answer the planner’s ${n === 1 ? 'question' : `${n} questions`} and it puts them in.`
           : 'Not in the plan or its tickets yet.'}
     </p>
   )

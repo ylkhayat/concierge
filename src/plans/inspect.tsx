@@ -1,6 +1,6 @@
 // A box on the plan, changed by hand: a pane (the context pane at ultra, the conversation's track at wide) or
 // a sheet over the board (mid, narrow); never a card floating over the box it edits. Title first, then 32px name/value rows, the
-// words, what it waits on. One scroll. A ticket's moves are tried in the draft first (the second group of rows says so).
+// words, what it waits on. One scroll. A ticket's moves are the second group of rows.
 import { K } from '../design/shortcuts.ts'
 import { Swap } from '../design/Swap.tsx'
 import { ExternalLink, Plus, Trash2, X } from 'lucide-react'
@@ -283,7 +283,7 @@ export function InspectorPane({ p, id, onOps, onMove, onClose }: Props) {
   )
 }
 
-/** A ticket's moves, tried in the draft: earlier or later, under which epic, who works it, or cut. */
+/** A ticket's moves: earlier or later, under which epic, who works it, or cut. */
 function Moves({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move) => void }) {
   const basic = useBasic()
   const ranks = ranksOf(p.nodes),
@@ -308,7 +308,7 @@ function Moves({ p, n, onMove }: { p: Plan; n: PlanNode; onMove: (m: Move) => vo
     })
   return (
     <>
-      <SectionLabel>Try in the draft</SectionLabel>
+      <SectionLabel>Move it</SectionLabel>
       <Properties>
         {!basic && !cut && at >= 0 && (
           <Property name="Order">

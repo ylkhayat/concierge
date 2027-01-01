@@ -41,7 +41,7 @@ import { useApi } from '../query.ts'
 
 /**
  * The plan's agreement (server: prd.ts), in place of the board: Product's part, which wins, and the engineering decisions
- * added as they are settled. The document lives on the plan's Linear project; a rewrite of Product's part waits in the draft.
+ * added as they are settled. The document lives on the plan's Linear project; a rewrite of Product's part waits here until you send it.
  */
 export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
   const q = useApi<{
@@ -60,7 +60,6 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
   // the agreement written again from what it rests on now, or kept as it is (next/kit/Rests.tsx shows both)
   const update = useAct(() => api(`/plans/${p.id}/deps/refresh`, {}).then(() => refresh('/plans')))
   const keep = useAct(() => api(`/plans/${p.id}/deps/keep`, {}).then(() => q.refetch()))
-  const drafted = p.scenario?.ops.findLast((o) => o.op === 'prd')
   // one part at a time, so nothing is scrolled past to reach another: what was agreed, how it stands to the code,
   // what engineering decided. It opens on the part that waits on you (a direction to choose), else on Product.
   const g = p.ground
@@ -161,24 +160,7 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
               {part === 'challenge' ? (
                 <ChallengePart p={p} say={say} />
               ) : part === 'product' ? (
-                drafted?.op === 'prd' ? (
-                  <Stack gap={2}>
-                    <p className="flex flex-wrap items-center gap-2 text-meta text-fg-3">
-                      <Badge tone="accent">In the draft</Badge>
-                      <span className="min-w-0 flex-1">
-                        {drafted.why ? `${drafted.why}. ` : ''}Apply puts it in the plan; it reaches Linear when you
-                        publish.
-                      </span>
-                    </p>
-                    <Product text={drafted.product} p={p} />
-                    {d?.product && (
-                      <details className="text-meta text-fg-3">
-                        <summary className="cursor-pointer">As agreed before</summary>
-                        <Md text={d.product} />
-                      </details>
-                    )}
-                  </Stack>
-                ) : d?.product ? (
+                d?.product ? (
                   <Product text={d.product} p={p} />
                 ) : (
                   <Empty

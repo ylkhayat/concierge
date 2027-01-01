@@ -744,9 +744,8 @@ export const SCREENS = [
   ['plans', 'plans-p1-challenged', '/plans?plan=p1&pview=prd&apart=challenge&mock=challenged', 'developer'],
   ['plans', 'plans-p1-challenged-pitch', '/plans?plan=p1&pview=prd&apart=product&mock=challenged', 'developer'],
   ['plans', 'plans-p1-challenged-notin', '/plans?plan=p1&pview=prd&apart=challenge&mock=notin', 'developer'],
-  // the head's one button at each step: the challenge's changes, the draft into the plan, the plan to its tracker
+  // the head's one button at each step: the challenge's changes, then the plan to its tracker
   ['plans', 'plans-p1-findings', '/plans?plan=p1&pview=prd&apart=challenge&mock=findings', 'developer'],
-  ['plans', 'plans-p1-todraft', '/plans?plan=p1&mock=todraft', 'developer'],
   ['plans', 'plans-p1-tosend', '/plans?plan=p1&mock=tosend', 'developer'],
   ['plans', 'plans-p1-rethink', '/plans?plan=p1&pview=prd&apart=challenge&mock=rethink', 'developer'],
   // a planner at work on the plan: its page's chat box says it, the rail counts it, and Agents lists it

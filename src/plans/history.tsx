@@ -1,4 +1,4 @@
-// The draft's history: a reply's changes as chips under it (Replay, Discard), undo and redo, and the pace the board plays new changes at.
+// What a reply changed, as chips under it (Replay, Undo), undo and redo, and the pace the board plays new changes at.
 import { Ellipsis, Redo2, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { applyAll } from '../../server/planOps.ts'
@@ -15,12 +15,12 @@ import { Spinner } from '../design/Spinner.tsx'
 import { openPlan } from './ties.tsx'
 
 /**
- * The draft's changes as the board shows them: what is there when it opens at once, then each new one of the planner's
+ * The changes as the board shows them: what is there when it opens at once, then each new one of the planner's
  * about a third of a second after the last (yours at once). replayFrom(i) plays them again from the i-th.
  */
 export function usePaced(ops: Op[] = [], key?: string): [Op[], (i: number) => void] {
   const [n, setN] = useState(ops.length)
-  // what the draft holds when a plan opens (or the page loads) is shown at once: only what arrives while you watch is
+  // what has changed when a plan opens (or the page loads) is shown at once: only what arrives while you watch is
   // played. Before, the page drew before the plan came, so every change in it (172 of them) played again on each load
   const shown = useRef<string | undefined>(undefined)
   if (key && shown.current !== key) {
@@ -85,11 +85,11 @@ export function TurnChanges({
   turn: string
   onSelect?: (id: string) => void
   onReplay?: (from: number) => void
-  /** no hover to reveal Replay and Discard, so they are in a menu of the reply's own */ narrow?: boolean
+  /** no hover to reveal Replay and Undo, so they are in a menu of the reply's own */ narrow?: boolean
 }) {
   const basic = useBasic()
   const p = useApi<Plan>(`/plans/${id}`).data
-  // Discard writes the draft without this reply's changes; the board shows it at once, and is put back when it failed
+  // Undo writes the plan without this reply's changes; the board shows it at once, and is put back when it failed
   const drop = useAct((rest: Op[]) => api(`/plans/${id}/scenario`, { ops: rest }) as Promise<Plan>, {
     apply: (r) => remember(`/plans/${id}`, r),
     onError: () => refresh(`/plans/${id}`),
@@ -108,7 +108,7 @@ export function TurnChanges({
     const x = 'id' in o ? o.id : 'to' in o ? o.to : ''
     if (x) ids.set(x, o)
   }
-  const discard = () => {
+  const takeOut = () => {
     const rest = all.filter((o) => o.turn !== turn)
     remember(`/plans/${id}`, { ...p, scenario: rest.length ? { ...p.scenario!, ops: rest } : undefined })
     void drop.run(rest)
@@ -132,13 +132,13 @@ export function TurnChanges({
           </Button>
         ))}
         {ids.size > 12 && <span className="px-1 text-meta text-fg-3">+{ids.size - 12} more</span>}
-        {/* what it drafted for Linear itself (a view, a label, a milestone…): made when you apply the draft */}
+        {/* what it drafted for Linear itself (a view, a label, a milestone…): made when you send the plan */}
         {ops
           .filter((o): o is Extract<Op, { op: 'linear-write' }> => o.op === 'linear-write')
           .map((o, i) => (
             <Tip
               key={`w${i}`}
-              text={`${o.mutation}${o.target ? ` on ${o.target}` : ''}: made in Linear when you apply the draft`}
+              text={`${o.mutation}${o.target ? ` on ${o.target}` : ''}: made in Linear when you send the plan`}
               focusable
               className="inline-flex max-w-65 items-center gap-1 text-meta text-fg-1 px-1 py-0.5"
             >
@@ -148,7 +148,7 @@ export function TurnChanges({
           ))}
         {ops.some((o) => o.op === 'prd') && (
           <Tip
-            text="The PRD's Product part, rewritten: written when you apply the draft"
+            text="The PRD's Product part, rewritten: it reaches Linear when you send the plan"
             focusable
             className="inline-flex items-center gap-1 text-meta text-fg-1 px-1 py-0.5"
           >
@@ -173,7 +173,7 @@ export function TurnChanges({
                   label: 'Replay on the board',
                   onSelect: () => onReplay?.(all.findIndex((o) => o.turn === turn)),
                 },
-                { id: 'discard', label: 'Discard its changes', danger: true, onSelect: discard },
+                { id: 'undo', label: 'Undo its changes', danger: true, onSelect: takeOut },
               ]}
             />
           ) : (
@@ -188,11 +188,11 @@ export function TurnChanges({
               <Btn
                 variant="bare"
                 act={drop}
-                onClick={discard}
-                tip="Take this reply's changes out of the draft (⌘Z brings them back)"
+                onClick={takeOut}
+                tip="Take this reply's changes out of the plan (⌘Z brings them back)"
                 className={`${btn} hover:text-fail-text`}
               >
-                Discard
+                Undo
               </Btn>
             </span>
           ))}
@@ -201,7 +201,7 @@ export function TurnChanges({
   )
 }
 
-/** Undo and redo on the board: every edit, scenario move and planner turn is a step; ⌘Z and ⇧⌘Z (or ⌘Y) outside a text box. */
+/** Undo and redo on the board: every edit, move and planner turn is a step; ⌘Z and ⇧⌘Z (or ⌘Y) outside a text box. */
 export function History({
   p,
   onBack,

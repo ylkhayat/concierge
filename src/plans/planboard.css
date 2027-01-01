@@ -418,14 +418,14 @@
   opacity: 1;
 }
 
-/* the draft's line in the strip: when it would land goes to the details under 900px, so the words never run into the buttons */
+/* what changed, in the strip: when it would land goes to the details under 900px, so the words never run into the buttons */
 @container planpane (max-width: 899.98px) {
   .strip-when {
     display: none;
   }
 }
 
-/* the strip's sentence (the draft, what the planner is changing): it takes the room the line has left and counts for
+/* the strip's sentence (what changed, what the planner is changing): it takes the room the line has left and counts for
    nothing in the line's least width but its floor (`contain`: its words are not counted), so the buttons after it are
    never cut. While the pane has the room it keeps its first words: the link before it gives way first. */
 .strip-say {
@@ -438,22 +438,6 @@
   .strip-say {
     flex: 0 1 auto;
     contain: none;
-  }
-}
-/* said only while the pane has the room: the first words of the sentence, and the word beside the bin (its name is
-   the button's label and its tooltip) */
-.strip-lead,
-.strip-word {
-  display: none;
-}
-/* (620px: the whole line, with the link at its floor and a count of two figures at its end, needs 590) */
-@container planpane (min-width: 620px) {
-  .strip-say {
-    min-width: 18ch; /* "Draft of 3 changes" */
-  }
-  .strip-lead,
-  .strip-word {
-    display: inline;
   }
 }
 

@@ -2,7 +2,7 @@
 // reviewers judge the idea, the design and how it is split, a checker drops what does not hold, and one conclusion comes
 // back (start, start with changes, or rethink). How that is done is the skill's (features.ts `challenge`). Here is only
 // the contract: which plans, what the run is given and answers, and the words the planner gets. plans.ts starts it,
-// beside everything else: nothing waits for it, and what it changes is a draft.
+// beside everything else: nothing waits for it, and what it changes stays in the plan until you send it.
 import type { Plan } from './planOps.ts'
 import { mixWords } from './planGround.ts'
 import { ask } from './ask.ts'
@@ -141,7 +141,7 @@ const line = (n: Plan['nodes'][number]) => {
   ].filter(Boolean)
   return [`- ${n.id} [${facts.join(', ')}] ${n.title}`, ...more.map((x) => `  ${x}`)].join('\n')
 }
-/** The plan and its evidence, as the run gets them. `pitch`: the agreement's Product part, as it stands or as drafted. */
+/** The plan and its evidence, as the run gets them. `pitch`: the agreement's Product part, as it stands. */
 export function challengePrompt(p: Plan, pitch: string, skill: string, code?: Code): string {
   const said = p.messages.filter((m) => m.who === 'you' && !m.quick).slice(0, 8)
   const g = p.ground
@@ -151,7 +151,7 @@ export function challengePrompt(p: Plan, pitch: string, skill: string, code?: Co
     `What the person asked for, in their words:\n${[p.brief, ...said.map((m) => m.text.slice(0, 800))].filter(Boolean).join('\n')}`,
     pitch && `What was agreed:\n${pitch.slice(0, 12_000)}`,
     // (one argument of the command line: a very large plan is cut, its last tickets first)
-    `The plan, as drafted:\n${p.nodes.map(line).join('\n').slice(0, 60_000)}`,
+    `The plan:\n${p.nodes.map(line).join('\n').slice(0, 60_000)}`,
     p.links.length && `The order (a before b): ${p.links.map((l) => `${l.from} > ${l.to}`).join(', ')}`,
     p.asks?.length && `Asked of the person and not answered yet:\n${p.asks.map((a) => `- ${a.q}`).join('\n')}`,
     p.nodes.some((n) => n.state) && 'It is under way, as the states say: judge what is not started yet.',

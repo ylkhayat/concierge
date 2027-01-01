@@ -12,17 +12,7 @@ import { MODES } from '../next/work/chatModes.ts'
 import { PaneStrip } from './strip.tsx'
 import { aboutItem, answered, lastOf, nowOf, planKey, saidWith } from './dock.ts'
 import { pendingText } from '../../server/planSync.ts'
-import {
-  Check,
-  ExternalLink,
-  Flag,
-  MessageCircleQuestion,
-  Redo2,
-  RefreshCw,
-  Sparkles,
-  Trash2,
-  Undo2,
-} from 'lucide-react'
+import { Check, ExternalLink, Flag, MessageCircleQuestion, Redo2, RefreshCw, Sparkles, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { applyAll } from '../../server/planOps.ts'
 import type { Op, Plan } from '../../server/plans.ts'
@@ -57,7 +47,7 @@ import { History, usePaced } from './history.tsx'
 import { Inspector } from './inspector.tsx'
 import { PrdPanel } from './prd.tsx'
 import { Plays, Readiness, RulesBar, withObligations } from './readiness.tsx'
-import { ApplyDraft, ScenarioBar, VisionCard } from './scenario.tsx'
+import { ChangesLine, VisionCard } from './scenario.tsx'
 import { Chips, DAY, forecast, InlineList, type Level, type Org, type SetPlan, type Toast } from './shared.tsx'
 import { useInitiative } from './initiative.tsx'
 import { TitleField } from './TitleField.tsx'
@@ -144,7 +134,7 @@ export function PlanView({
   const beside = !tracks || boardBeside(tracks)
   const narrow = !beside // no room for the plan beside the conversation: it is a tab of it, per-item controls stay in view
   const path = `/plans/${id}`
-  // no timer: the server says over the live stream (live.ts) that a plan was saved (it saves each step of a draft, and as
+  // no timer: the server says over the live stream (live.ts) that a plan was saved (it saves each change, and as
   // it creates its tickets), and this read is made again then (query.ts staleNow)
   const q = useApi<Plan>(path)
   const p = q.data
@@ -167,13 +157,6 @@ export function PlanView({
   const fail = (e: Error) => toast(e.message, 'error')
   const concat = (a: Op[], b: Op[]) => [...a, ...b]
   const sendOps = useQueued<Op[]>(id, '/edit', (ops) => ({ ops }), concat, fail)
-  const sendTried = useQueued<Op[]>(
-    id,
-    '/scenario',
-    (ops) => ({ ops }),
-    (_, next) => next,
-    fail,
-  )
   const sendMore = useQueued<Op[]>(id, '/scenario/add', (ops) => ({ ops }), concat, fail)
   const orgSet = useRef(false)
   const sendFields = useQueued<Parameters<SetPlan>[0]>(
@@ -208,15 +191,12 @@ export function PlanView({
   })
   const challenge = useAct(() => api(`${path}/challenge`, {}) as Promise<Plan>, { apply: (r) => remember(path, r) })
   const syncProject = useAct(() => api(`${path}/sync`, {}) as Promise<Plan>, { apply: (r) => remember(path, r) })
-  const applyNow = useAct(() => (api(`${path}/scenario/apply`, {}) as Promise<{ plan: Plan }>).then((r) => r.plan), {
-    apply: (r) => remember(path, r),
-  })
   const addToProject = useAct(() => api(`${path}/github-project`, {}) as Promise<Plan>, {
     apply: (r) => remember(path, r),
   })
   // how much of the plan you see: every stream as one line (overview), its tickets as pebbles (streams), or listed by
   // name (tickets); any single stream opens and closes on its own
-  // the default: every ticket listed by name ('all' keeps it so as the draft adds epics)
+  // the default: every ticket listed by name ('all' keeps it so as epics are added)
   // the app opens a plan on its board (the goal, its streams, the plans around it); the chart is a view away
   const [boardOn, setBoardOn] = useState(() => localStorage.getItem('plan:view') !== 'chart')
   const [compact, setCompact] = useState(false),
@@ -239,7 +219,7 @@ export function PlanView({
     where = gh ? 'GitHub' : 'Linear'
   const orgsQ = useApi<Org[]>('/orgs', { staleTime: 10 * 60_000 })
   const profile = checks.data?.profile
-  // the draft as the board shows it: the planner's changes one at a time as they come in (yours at once), so each is seen
+  // the changes as the board shows them: the planner's changes one at a time as they come in (yours at once), so each is seen
   const [paced, replayFrom] = usePaced(p?.scenario?.ops, p?.id)
   // a link can open it at a level (?detail=overview or tickets)
   const wanted = useRef(new URLSearchParams(location.search).get('detail'))
@@ -363,14 +343,10 @@ export function PlanView({
   const init = useInitiative({ p, set, where, toast })
   if (!p) return <PlanSkeleton tracks={tracks} />
   const ops = sendOps
-  // the scenario: the moves being tried, shown on a copy of the plan (whatIf) until Apply; each move is kept at once
+  // the plan as it is: its items with every change since it was last sent (server/plans.ts planNow); each move is kept at once
   const tried = p.scenario?.ops ?? []
   const whatIf = tried.length ? applyAll(p, tried) : p
   const step = stepOf(p) // the head's one button (step.ts)
-  const setTried = (next: Op[]) => {
-    remember(path, { ...p, scenario: next.length ? { ops: next, at: new Date().toISOString() } : undefined })
-    sendTried(next)
-  }
   // yours, added on the server to what is there (the planner's changes may be coming in meanwhile)
   const addTried = (more: Op[]) => {
     remember(path, { ...p, scenario: { ops: [...tried, ...more], at: new Date().toISOString() } })
@@ -392,7 +368,7 @@ export function PlanView({
   const board = withObligations(shown, profile)
   // said from where no button shows it (a stage, a play, an angle): the reason also as a toast
   const sayTo = say.elsewhere(toast)
-  const items = p.nodes.filter((n) => n.kind !== 'goal'),
+  const items = whatIf.nodes.filter((n) => n.kind !== 'goal'),
     made = p.nodes.filter((n) => n.created).length
   // the fit: what the appetite holds, and whether the work left lands within it
   const people = p.people ?? Math.max(1, p.project?.members ?? 1),
@@ -532,7 +508,7 @@ export function PlanView({
   // where the tickets go: all written (said), being written, or the one button that writes what the tracker does not
   // have yet (asks twice). Everything is planned here first; `pending` is what Write would send (server/planSync.ts;
   // an older server sends none: then it is the items not made yet)
-  const left = p.pending ? p.pending.length : p.nodes.length - made
+  const left = p.pending ? p.pending.length : whatIf.nodes.length - made
   const leftSays = p.pending?.length ? pendingText(p.pending) : undefined
   const create = (
     <>
@@ -583,7 +559,7 @@ export function PlanView({
           disabled={!items.length || p.busy}
           tip={
             p.busy
-              ? 'It is still drafting'
+              ? 'The planner is still working'
               : !items.length
                 ? 'Nothing to create yet'
                 : gh
@@ -603,7 +579,7 @@ export function PlanView({
           disabled={!items.length || p.busy}
           tip={
             p.busy
-              ? 'It is still drafting'
+              ? 'The planner is still working'
               : !items.length
                 ? 'Nothing to create yet'
                 : !p.project
@@ -641,33 +617,7 @@ export function PlanView({
       onSelect: () => void back.elsewhere(toast)(false),
     },
     { separator: true },
-    ...(tried.length
-      ? [
-          {
-            id: 'discard',
-            label: 'Discard the draft',
-            icon: Trash2,
-            danger: true,
-            onSelect: () => {
-              const kept = tried
-              setTried([])
-              toast('Draft discarded', 'ok', { undo: () => setTried(kept) })
-            },
-          },
-        ]
-      : []),
-    // (the steps further on than the head's button, for when you mean to go past it)
-    ...(tried.length && step !== 'apply' && !p.creating
-      ? [
-          {
-            id: 'apply',
-            label: 'Apply the draft to the plan',
-            icon: Check,
-            disabled: p.busy || applyNow.pending,
-            onSelect: () => void applyNow.elsewhere(toast)(),
-          },
-        ]
-      : []),
+    // (past what still waits on you, when you mean to)
     ...(step !== 'send' && !doneAll && !p.creating
       ? [
           {
@@ -679,7 +629,6 @@ export function PlanView({
           },
         ]
       : []),
-    ...(tried.length ? [{ separator: true as const }] : []),
     ...(p.project
       ? [
           { separator: true as const },
@@ -742,7 +691,7 @@ export function PlanView({
         ]),
   ]
   // the companion pane : the plan as a live picture. A strip of one fixed row on top says what the planner is
-  // changing now, else the draft waiting (strip.tsx); the board under it starts at the same place in every state
+  // changing now, else what changed since it was sent (strip.tsx); the board under it starts at the same place in every state
   const nowLine = nowOf({
     busy: p.busy,
     creating: p.creating,
@@ -750,36 +699,17 @@ export function PlanView({
     made,
     total: p.nodes.length,
     last: lastOf(paced.at(-1), (x) => shown.nodes.find((n) => n.id === x)?.title),
-    drafted: tried.length,
+    changed: made ? tried.length : 0,
   })
   const strip = (
     <PaneStrip
       lead={init.chip}
       now={nowLine}
-      draft={
-        tried.length > 0 ? (
-          <ScenarioBar
-            line
-            strip
-            p={p}
-            whatIf={whatIf}
-            people={people}
-            pace={pace}
-            toast={toast}
-            onSet={setTried}
-            gh={gh}
-          />
-        ) : undefined
-      }
+      changes={<ChangesLine p={p} whatIf={whatIf} people={people} pace={pace} where={where} />}
       tbd={p.tbd}
       nodes={p.nodes}
       onTbd={setSelected}
       skip={<SkipChallenge id={p.id} />}
-      onDiscard={() => {
-        const kept = tried
-        setTried([])
-        toast('Draft discarded', 'ok', { undo: () => setTried(kept) })
-      }}
     />
   )
   // where the box you pressed is edited (inspector.tsx): the context pane at ultra, the lane's track at wide, a sheet over the lower
@@ -831,7 +761,7 @@ export function PlanView({
             p={board}
             noGaps
             narrow={narrow}
-            base={tried.length ? p : undefined}
+            base={tried.length && made ? p : undefined}
             draft={paced}
             fresh={fresh?.turn && 'id' in fresh ? `${fresh.id}:${paced.length}` : undefined}
             onMove={p.creating ? undefined : move}
@@ -1004,7 +934,7 @@ export function PlanView({
                   variant="primary"
                   size="sm"
                   icon={MessageCircleQuestion}
-                  tip="The planner waits for these before it goes on with the draft"
+                  tip="The planner waits for these before it goes on"
                   onClick={() => {
                     setPtab('asks')
                     focusAsks()
@@ -1020,23 +950,11 @@ export function PlanView({
                   size="sm"
                   icon={Sparkles}
                   act={say}
-                  tip="The planner puts what the challenge found into the draft, for you to read"
+                  tip={`The planner puts the ${changesOut(p)} change${changesOut(p) === 1 ? '' : 's'} the challenge found into the plan. Nothing leaves Concierge`}
                   onClick={() => void sayTo('Change the plan from the challenge, as it is told above.')}
                 >
-                  {tracks?.short
-                    ? `Draft ${changesOut(p)}`
-                    : `Draft ${changesOut(p)} change${changesOut(p) === 1 ? '' : 's'}`}
+                  {tracks?.short ? 'Update' : 'Update the plan'}
                 </Btn>
-              ) : step === 'apply' ? (
-                <ApplyDraft
-                  short={tracks?.short}
-                  p={p}
-                  whatIf={whatIf}
-                  people={people}
-                  pace={pace}
-                  toast={toast}
-                  gh={gh}
-                />
               ) : (
                 create
               )
@@ -1044,7 +962,7 @@ export function PlanView({
             more={[...init.items, ...(init.items.length ? [{ separator: true as const }] : []), ...moreItems]}
             moreLabel="More about this plan"
             help={{
-              what: 'A project broken down with an agent while you watch: change it in the chat, and one button that says the next step: answer it, apply the draft to the plan, then send the plan.',
+              what: 'A project broken down with an agent while you watch: change it in the chat or on the board, and one button says the next step: answer it, update the plan, then send it.',
               keys: [
                 ['⌘Z / ⇧⌘Z', 'undo and redo a change'],
                 ['drag', 'a ticket to move it, or to the foot to cut it'],
@@ -1059,7 +977,6 @@ export function PlanView({
           onClose={() => setCreateOpen(false)}
           {...{ title: `Send to ${where} as it is` }}
           description={`Only what is in the plan is sent. Left out: ${[
-            tried.length && 'the draft',
             changesOut(p) && 'the changes of the challenge',
             p.asks?.length && 'what your answers would change',
           ]

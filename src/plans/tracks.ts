@@ -16,15 +16,15 @@ export type Tracks = {
   boardMin?: number
   /** the plan's head (the box less the list) has no room for all it holds in words: the views are one menu */
   tight: boolean
-  /** the head's Apply is one word */
+  /** the head's button is one word and its number */
   short: boolean
 }
 
-/** What a plan's head takes in words at its fullest (Advanced, a draft waiting): its name, the verdict's chip, the two
- *  view switches, the plan's menu, the help, Apply, Publish and the menu of the rest, with their gaps. Measured, and
- *  rounded up: under it the head says less (bar.tsx, scenario.tsx), so the name is never the part that pays. */
+/** What a plan's head takes in words at its fullest (Advanced, questions waiting): its name, the verdict's chip, the two
+ *  view switches, the plan's menu, the help, the one button and the menu of the rest, with their gaps. Measured, and
+ *  rounded up: under it the head says less (bar.tsx, view.tsx), so the name is never the part that pays. */
 export const HEAD_FULL = 1120
-/** Under this the button that applies the draft is one word: whole, its three words cut the verdict's chip at 1440. */
+/** Under this the head's button is one word and its number: whole, its words cut the verdict's chip at 1440. */
 const HEAD_WORDS = 1220
 
 const TRACKS: Record<Band, Omit<Tracks, 'band' | 'tight' | 'short'>> = {

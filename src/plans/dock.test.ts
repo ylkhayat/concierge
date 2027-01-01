@@ -50,23 +50,23 @@ test('answers and words are one message that the feed reads back as answers and 
   assert.equal(saidWith(asks, {}, 'just words'), 'Notes: just words') // (no picks: the box sends plain words, not this)
 })
 
-test('the pane says one thing at a time: writing, working, a draft waiting, or nothing', () => {
-  const base = { made: 0, total: 8, drafted: 0 }
+test('the pane says one thing at a time: writing, working, what changed, or nothing', () => {
+  const base = { made: 0, total: 8, changed: 0 }
   assert.deepEqual(nowOf({ ...base, creating: true, made: 3 }), {
     kind: 'creating',
     text: 'Writing the tickets · 3 of 8',
   })
-  assert.deepEqual(nowOf({ ...base, busy: true, last: { verb: 'add', name: 'Spike: zero-seat cycle' }, drafted: 2 }), {
+  assert.deepEqual(nowOf({ ...base, busy: true, last: { verb: 'add', name: 'Spike: zero-seat cycle' }, changed: 2 }), {
     kind: 'working',
     text: 'Adding “Spike: zero-seat cycle”',
   })
-  assert.equal(nowOf({ ...base, busy: true, drafted: 4 }).text, 'Drafting · 4 so far')
-  assert.equal(nowOf({ ...base, busy: true }).text, 'Reading the plan…')
-  // a challenge under way is said over the draft that waits; the planner's own work over both
-  assert.equal(nowOf({ ...base, challenging: true, drafted: 3 }).kind, 'challenging')
+  assert.equal(nowOf({ ...base, busy: true, changed: 4 }).text, 'Working on the plan…')
+  assert.equal(nowOf({ ...base, busy: true }).text, 'Working on the plan…')
+  // a challenge under way is said over what changed; the planner's own work over both
+  assert.equal(nowOf({ ...base, challenging: true, changed: 3 }).kind, 'challenging')
   assert.equal(nowOf({ ...base, challenging: true, busy: true }).kind, 'working')
-  assert.equal(nowOf({ ...base, drafted: 1 }).text, 'Draft of 1 change')
-  assert.equal(nowOf({ ...base, drafted: 3 }).kind, 'draft')
+  assert.equal(nowOf({ ...base, changed: 1 }).text, '1 change')
+  assert.equal(nowOf({ ...base, changed: 3 }).kind, 'changed')
   assert.deepEqual(nowOf(base), { kind: 'idle', text: 'Nothing changing' })
   assert.ok(nowOf({ ...base, busy: true, last: { verb: 'cut', name: 'x'.repeat(200) } }).text.length < 70) // (one line)
 })

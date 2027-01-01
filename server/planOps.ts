@@ -72,7 +72,7 @@ export type Plan = {
   outside?: string[]
   tiesWritten?: string[] // the ties written to Linear as project dependencies ("kind>plan")
   unwritable?: string[] // dependencies and ties the tracker refused: not asked again at every Write
-  toWrite?: Op[] // the planner's other Linear writes (op linear-write) from applied drafts: made at the next Write
+  toWrite?: Op[] // the planner's other Linear writes (op linear-write) among the plan's changes: made when it is sent
   // in Linear: the project its tickets are in, and the projects Linear says come before it (project dependencies)
   linearProject?: string
   projectBefore?: string[]

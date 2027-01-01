@@ -167,7 +167,7 @@ export function Chat({
   const quickAt = new Set(p.messages.filter((m) => m.quick && m.who === 'agent').map((m) => m.at))
   const quickNote = (a: Activity) =>
     a.kind === 'text' &&
-    quickAt.has(a.at) && <p className="px-4 pb-1 text-micro text-fg-4">Quick answer · the draft is untouched</p>
+    quickAt.has(a.at) && <p className="px-4 pb-1 text-micro text-fg-4">Quick answer · the plan is untouched</p>
   const said: Activity[] = [
     ...p.messages.map((m): Activity =>
       m.who === 'you'

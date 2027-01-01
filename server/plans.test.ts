@@ -2,7 +2,7 @@ import { pendingOf } from './planSync.ts'
 import assert from 'node:assert/strict'
 import { withinRules } from './planRules.ts'
 import { test } from 'node:test'
-import { commentMarked, draft, apply, opOf, topDown, type Plan } from './plans.ts'
+import { commentMarked, change, apply, opOf, topDown, type Plan } from './plans.ts'
 
 const blank = (): Plan => ({
   id: 'x',
@@ -169,8 +169,8 @@ test('the angles not explored yet: the whole list each reply, under a node only 
   assert.deepEqual(p.gaps, [])
 })
 
-test('a scenario is kept until applied; Apply makes its moves in the plan and clears it (nothing in Linear: no writes)', async () => {
-  const { newPlan, edit, setScenario, applyScenario, planOf } = await import('./plans.ts')
+test('a change is in the plan at once; it is merged into its items as the plan is sent', async () => {
+  const { newPlan, edit, setScenario, mergeChanges, planNow, planOf } = await import('./plans.ts')
   const p = newPlan('S', 'brief')
   edit(p.id, [
     { op: 'add', id: 'g', kind: 'goal', title: 'G' },
@@ -183,9 +183,10 @@ test('a scenario is kept until applied; Apply makes its moves in the plan and cl
     { op: 'next', items: ['x'] } as never,
   ])
   assert.equal(planOf(p.id).scenario?.ops.length, 2) // changes to the map are kept, reply ops are not
-  assert.equal(planOf(p.id).nodes.find((n) => n.id === 'a')!.parent, 'e') // not applied yet
-  const r = await applyScenario(p.id)
-  assert.deepEqual(r.results, [])
+  const before = planNow(planOf(p.id)).nodes
+  assert.equal(before.find((n) => n.id === 'a')!.title, 'A2')
+  mergeChanges(planOf(p.id))
+  assert.deepEqual(planOf(p.id).nodes, before) // nothing moves when it is merged
   assert.equal(planOf(p.id).nodes.find((n) => n.id === 'a')!.parent, 'later')
   assert.equal(planOf(p.id).nodes.find((n) => n.id === 'a')!.title, 'A2')
   assert.equal(planOf(p.id).scenario, undefined)
@@ -241,21 +242,21 @@ test('evidence is kept short, three at most, and a link only when it is a web on
   assert.equal(b[1].url, 'https://a.b')
 })
 
-test('a draft: the planner changes come in with their turn; yours, added meanwhile, win over its later ones', async () => {
-  const { newPlan, edit, addToScenario, draft, planOf } = await import('./plans.ts')
+test('the planner changes come in with their turn; yours, added meanwhile, win over its later ones', async () => {
+  const { newPlan, edit, addToScenario, change, planOf } = await import('./plans.ts')
   const p = newPlan('D', '')
   edit(p.id, [
     { op: 'add', id: 'e', kind: 'epic', title: 'E' },
     { op: 'add', id: 'a', kind: 'ticket', title: 'A', parent: 'e' },
   ])
-  draft(
+  change(
     p,
     { op: 'add', id: 'b', kind: 'ticket', title: 'B', parent: 'e', because: [{ source: 'amplitude', text: 'x' }] },
     't1',
   )
   addToScenario(p.id, [{ op: 'move', id: 'a', estimate: 8, turn: 'forged' } as never])
-  draft(p, { op: 'move', id: 'a', estimate: 1 }, 't1') // you moved it: dropped
-  draft(p, { op: 'remove', id: 'nope' }, 't1') // does nothing: dropped
+  change(p, { op: 'move', id: 'a', estimate: 1 }, 't1') // you moved it: dropped
+  change(p, { op: 'remove', id: 'nope' }, 't1') // does nothing: dropped
   const ops = planOf(p.id).scenario!.ops
   assert.deepEqual(
     ops.map((o) => [o.op, o.turn]),
@@ -282,7 +283,7 @@ test('the same change added twice (Fix pressed again) is kept once', async () =>
   )
 })
 
-test('an update renaming what is in Linear goes into the draft as a Linear change; a refused one is said', () => {
+test('an update renaming what is in Linear goes into the plan as a Linear change; a refused one is said', () => {
   const p = {
     id: 'p',
     title: 'P',
@@ -293,9 +294,9 @@ test('an update renaming what is in Linear goes into the draft as a Linear chang
     messages: [],
     costUsd: 0,
     at: '',
-  } as unknown as Parameters<typeof draft>[0]
+  } as unknown as Parameters<typeof change>[0]
   assert.equal(
-    draft(p, { op: 'update', id: 'AI-1640', title: 'Agree the onboarding skeleton', moscow: 'must' } as never, 't1'),
+    change(p, { op: 'update', id: 'AI-1640', title: 'Agree the onboarding skeleton', moscow: 'must' } as never, 't1'),
     undefined,
   )
   const ops = p.scenario!.ops
@@ -304,7 +305,7 @@ test('an update renaming what is in Linear goes into the draft as a Linear chang
     ['linear', 'update'],
   )
   assert.equal((ops[0] as { title?: string }).title, 'Agree the onboarding skeleton')
-  assert.match(draft(p, { op: 'remove', id: 'AI-1640' } as never, 't1') ?? '', /in Linear/)
+  assert.match(change(p, { op: 'remove', id: 'AI-1640' } as never, 't1') ?? '', /in Linear/)
 })
 
 test("the planner's changes stay within its workspace's rules: an allowed priority, no estimate where sizing is off", () => {
@@ -340,10 +341,10 @@ test("the planner's changes stay within its workspace's rules: an allowed priori
   ) // Urgent allowed: kept
 })
 
-test("a rewrite of the PRD's Product part waits in the draft; a decision never does", async () => {
-  const { newPlan, draft, planOf } = await import('./plans.ts')
+test("a rewrite of the PRD's Product part is one of the plan's changes; a decision is kept apart", async () => {
+  const { newPlan, change, planOf } = await import('./plans.ts')
   const p = newPlan('P', '')
-  assert.equal(draft(p, { op: 'prd', product: 'Users can pause a call.' }, 't1'), undefined)
+  assert.equal(change(p, { op: 'prd', product: 'Users can pause a call.' }, 't1'), undefined)
   assert.deepEqual(
     planOf(p.id).scenario!.ops.map((o) => o.op),
     ['prd'],
@@ -356,8 +357,8 @@ test('a PRD op with its text under another name still carries it', () => {
   assert.equal((opOf('@op {"op":"prd","text":"Agreed: X"}') as { product: string }).product, 'Agreed: X')
 })
 
-test('a spinoff makes a plan of its own at once, local only: the items are copied there, tied to this one, its planner is started, and they leave this plan with the draft', async () => {
-  const { newPlan, edit, spinNow, applyScenario, planOf, plans } = await import('./plans.ts')
+test('a spinoff makes a plan of its own at once, local only: the items are copied there, tied to this one, its planner is started, and they leave this plan', async () => {
+  const { newPlan, edit, spinNow, planNow, planOf, plans } = await import('./plans.ts')
   const p = newPlan('Chief of Staff', 'brief')
   edit(p.id, [
     { op: 'add', id: 'g', kind: 'goal', title: 'G' },
@@ -389,25 +390,23 @@ test('a spinoff makes a plan of its own at once, local only: the items are copie
     made.messages.map((m) => m.who),
     ['agent'],
   ) // no words put in your mouth
-  assert.equal(planOf(p.id).nodes.length, 5) // still here until the draft is applied
   assert.equal(spinNow(q, { op: 'spinoff', title: 'knows me', ids: ['e4'] }, 'turn2', start), undefined) // said again: made once
   assert.equal(plans().filter((x) => x.title === 'Knows me').length, 1)
-  await applyScenario(p.id)
   assert.deepEqual(
-    planOf(p.id).nodes.map((n) => n.id),
+    planNow(planOf(p.id)).nodes.map((n) => n.id),
     ['g', 'e1'],
   )
 })
 
-test('a split takes what lives only in the draft, also once the draft removed it (a young plan is mostly draft)', async () => {
-  const { newPlan, draft, spinNow, leftOut, planOf, plans } = await import('./plans.ts')
+test('a split takes what was added since the plan was sent, also once it was removed (a young plan is mostly that)', async () => {
+  const { newPlan, change, spinNow, leftOut, planOf, plans } = await import('./plans.ts')
   const p = planOf(newPlan('Young', 'brief').id)
   for (const o of [
     { op: 'add', id: 'e4', kind: 'epic', title: 'Knows me' },
     { op: 'add', id: 't1', kind: 'ticket', title: 'Memory', parent: 'e4' },
     { op: 'remove', id: 'e4' },
   ] as const)
-    assert.equal(draft(p, o, 'a'), undefined)
+    assert.equal(change(p, o, 'a'), undefined)
   assert.deepEqual(
     leftOut(p).map((n) => n.id),
     ['e4'],
@@ -462,4 +461,27 @@ test('a plan cut twice by a restart on the same words stops and says so; one at 
   assert.equal(p.live, undefined)
   assert.match(p.error ?? '', /cut the planner off twice/)
   assert.equal(p.messages.length, 1) // (nothing is run again, nothing is added)
+})
+
+test('with very many changes the older half is merged, and none is lost', async () => {
+  const { newPlan, change, planNow, planOf } = await import('./plans.ts')
+  const p = planOf(newPlan('Many', '').id)
+  for (let i = 0; i < 950; i++) change(p, { op: 'add', id: `t${i}`, kind: 'ticket', title: `T${i}` }, 'turn')
+  assert.ok(p.scenario!.ops.length <= 400)
+  assert.equal(new Set(planNow(p).nodes.map((n) => n.id)).size, 950)
+})
+
+test("the agreement shows Product's part as last rewritten, and taking the reply out brings back what was there", async () => {
+  const { newPlan, change, withHistory, setScenario, mergeChanges, planOf } = await import('./plans.ts')
+  const p = planOf(newPlan('Agreed', '').id)
+  p.prdHeld = { text: '', at: '' }
+  change(p, { op: 'prd', product: '## Goal\nPause a seat' } as never, 'turn')
+  assert.match(withHistory(p)!.prdHeld!.text, /Pause a seat/)
+  assert.equal(p.prdHeld.text, '') // not held apart from the reply yet
+  setScenario(p.id, [])
+  assert.doesNotMatch(withHistory(p)!.prdHeld?.text ?? '', /Pause a seat/)
+  change(p, { op: 'prd', product: '## Goal\nPause a seat' } as never, 'turn')
+  mergeChanges(p)
+  assert.match(p.prdHeld.text, /Pause a seat/)
+  assert.equal(p.scenario, undefined)
 })

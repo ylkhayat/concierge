@@ -1100,15 +1100,12 @@
   },
   "src/plans/scenario.tsx": {
     "design/no-bare-button": {
-      "count": 3
-    },
-    "design/no-layer-class": {
-      "count": 4
-    },
-    "design/no-position-class": {
       "count": 2
     },
-    "design/no-value-in-class": {
+    "design/no-layer-class": {
+      "count": 2
+    },
+    "design/no-position-class": {
       "count": 1
     }
   },

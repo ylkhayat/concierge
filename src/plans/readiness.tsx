@@ -20,8 +20,8 @@ import { PlanRow } from './bar.tsx'
 import type { Toast } from './shared.tsx'
 
 /**
- * Strategic plays: each proposes moves for the scenario (Apply still decides). Pointing at one says what it would do
- * to the date and the scope before it is tried; the planner's own plays ask it to propose a scenario. Then how the
+ * Strategic plays: each moves the plan at once (Undo takes it back). Pointing at one says what it would do
+ * to the date and the scope before it is pressed; the planner's own plays ask it to propose moves. Then how the
  * pebbles are coloured: by epic, by who works them, or by MoSCoW.
  */
 export function Plays({
@@ -73,7 +73,7 @@ export function Plays({
   ]
   // one menu, not five chips: what each move would do to the date is its second line (it was a hover-only tip)
   const items: MenuItem[] = [
-    { heading: 'Try it in the draft' },
+    { heading: 'Change the plan' },
     ...plays.map((x): MenuItem => ({
       id: x.id,
       label: x.label,
@@ -108,7 +108,7 @@ export function Plays({
           ]}
         />
       </PlanRow>
-      <PlanRow label="Moves" hint="tried in the draft">
+      <PlanRow label="Moves">
         <Menu variant="outline" size="sm" icon={Zap} items={items} align="end">
           Try one
         </Menu>
@@ -404,7 +404,7 @@ export function Readiness({
 type Off = { id: string; title: string; why: 'priority' | 'status' | 'title'; now: string; want: string }
 /**
  * The plan's tickets in Linear that don't follow its workspace's rules (the plan's Change panel): one line saying what,
- * and Fix, which puts the priority and status changes in the draft and asks the planner to rename the long names.
+ * and Fix, which puts the priority and status changes in the plan and asks the planner to rename the long names.
  */
 type Fixed = { plan: Plan; added: number; titles: { id: string; title: string }[]; max: number }
 export function RulesBar({
@@ -435,7 +435,7 @@ export function RulesBar({
     count('title').length && `${count('title').length} with a name too long`,
   ].filter(Boolean)
   const tickets = new Set(off.map((o) => o.id)).size
-  // Fix puts the priority and status changes in the draft, and asks the planner to rename the long names
+  // Fix puts the priority and status changes in the plan, and asks the planner to rename the long names
   const fix = (r: Fixed) => {
     remember(path, r.plan)
     refresh(`/plans/${p.id}/rules`)
@@ -446,8 +446,8 @@ export function RulesBar({
       )
     toast(
       r.titles.length
-        ? 'Priority and status fixes are in the draft; the planner is renaming the long names'
-        : 'The fixes are in the draft: Apply writes them to Linear',
+        ? 'Priority and status are fixed here; the planner is renaming the long names'
+        : 'Fixed here. Linear gets it when you send the plan',
     )
   }
   if (compact)
@@ -459,7 +459,7 @@ export function RulesBar({
           <ActBtn
             variant="quiet"
             size="sm"
-            tip={`${off.map((o) => `${o.id}: ${o.why} ${o.now} → ${o.want}`).join(' · ')}. Press to put the fixes in the draft.`}
+            tip={`${off.map((o) => `${o.id}: ${o.why} ${o.now} → ${o.want}`).join(' · ')}. Press to fix them here.`}
             run={() => api(`/plans/${p.id}/rules/fix`, {}) as Promise<Fixed>}
             onDone={fix}
           >
@@ -467,11 +467,11 @@ export function RulesBar({
           </ActBtn>
         ) : (
           <Tip
-            text={`${drafted} fixed in the draft: Apply writes ${drafted === 1 ? 'it' : 'them'} to Linear`}
+            text={`${drafted} fixed here. Linear gets ${drafted === 1 ? 'it' : 'them'} when you send the plan`}
             focusable
             className="font-medium text-wait-text"
           >
-            {drafted} fix{drafted === 1 ? '' : 'es'} drafted
+            {drafted} fix{drafted === 1 ? '' : 'es'} to send
           </Tip>
         )}
       </span>
@@ -495,7 +495,7 @@ export function RulesBar({
       {drafted > 0 && (
         <span className="text-fg-3">
           {off.length ? '· ' : ''}
-          {drafted} fixed in the draft: Apply writes {drafted === 1 ? 'it' : 'them'} to Linear
+          {drafted} fixed here. Linear gets {drafted === 1 ? 'it' : 'them'} when you send the plan
         </span>
       )}
       {off.length > 0 && (
@@ -506,7 +506,7 @@ export function RulesBar({
           onDone={fix}
           className="ml-auto"
         >
-          Fix in the draft
+          Fix here
         </ActBtn>
       )}
     </div>

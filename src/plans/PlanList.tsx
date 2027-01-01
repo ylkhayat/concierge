@@ -16,15 +16,15 @@ import { byRepo, standOf, type Row } from './listRows.ts'
 import type { Summary } from './shared.tsx'
 
 /**
- * One mark for a plan's standing, the words on hover: a pencil while changes are only a draft, else a ring that is
+ * One mark for a plan's standing, the words on hover: a pencil while it has changes its tracker does not have, else a ring that is
  * dashed before the work starts, fills as it gets done and is a check when it is. Published or not is in the tip.
  */
 export function StatusRing({ x }: { x: Summary }) {
-  const { published, started, draft } = standOf(x)
+  const { published, started, unsent } = standOf(x)
   const s = x.standing,
     part = s?.total ? s.done / s.total : 0
   const words = [
-    draft ? `Draft of ${draft} change${draft === 1 ? '' : 's'}, not applied yet` : undefined,
+    unsent ? `${unsent} change${unsent === 1 ? '' : 's'} not sent yet` : undefined,
     published.text,
     started.text,
   ]
@@ -33,7 +33,7 @@ export function StatusRing({ x }: { x: Summary }) {
   return (
     <Tip text={words}>
       <span className="grid size-4 place-items-center">
-        {draft ? (
+        {unsent ? (
           <PencilLine aria-hidden className="size-3.5 text-wait-text" />
         ) : started.tone === 'ok' ? (
           <CircleCheck aria-hidden className="size-3.5 text-ok-text" />

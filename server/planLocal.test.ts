@@ -1,12 +1,12 @@
-// Everything is planned in the plan first: Apply changes the plan alone, and what its tracker does not have yet is
-// pending until Write (plans.ts applyScenario, planSync.ts). No tracker is reachable in a test: a write would fail.
+// Everything is planned in the plan first: a change is in it at once, and what its tracker does not have yet is pending
+// until you send it (plans.ts planNow and mergeChanges, planSync.ts). No tracker is reachable in a test: a write would fail.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyScenario, withHistory, type Plan } from './plans.ts'
+import { mergeChanges, withHistory, type Plan } from './plans.ts'
 import { snapOf } from './planSync.ts'
 import { state } from './store.ts'
 
-test('Apply makes the moves in the plan and writes nothing; the changes are pending for Write', async () => {
+test('what Send says it will send is what it sends: the same before and after the changes are merged', async () => {
   const made = {
     id: 'A-1',
     kind: 'ticket' as const,
@@ -40,17 +40,19 @@ test('Apply makes the moves in the plan and writes nothing; the changes are pend
     },
   }
   state.plans = { p }
-  const r = await applyScenario('p')
-  assert.deepEqual(r.results, []) // nothing was sent anywhere, so nothing was refused
+  const said = withHistory(p).pending
+  mergeChanges(p)
+  assert.deepEqual(withHistory(p).pending, said)
   assert.equal(p.nodes.find((n) => n.id === 'A-1')?.priority, 1)
   assert.equal(p.scenario, undefined)
-  assert.equal(p.toWrite?.length, 1) // the planner's own Linear write waits for Write too
+  assert.equal(p.toWrite?.length, 1) // the planner's own Linear write waits for Send too
   const pending = withHistory(p).pending
   assert.deepEqual(
     pending.map((x) => [x.kind, x.id, x.what.join()]),
     [
       ['create', 't2', 'new'],
       ['update', 'A-1', 'estimate ? → 5,priority medium → urgent'],
+      ['write', 'w0', 'new'],
     ],
   )
 })

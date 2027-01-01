@@ -30,11 +30,11 @@ export type NowIn = {
   challenging?: boolean // reviewers are on it (server/planChallenge.ts)
   made: number // tickets in the tracker
   total: number
-  /** the planner's changes so far, in the draft, the last one drawn on the board last */
+  /** the planner's changes so far, the last one drawn on the board last */
   last?: { verb: 'add' | 'remove' | 'move' | 'cut' | 'link' | 'update' | 'other'; name?: string }
-  drafted: number // changes waiting in the draft
+  changed: number // changes since the plan was last sent (none for one never sent: all of it is new)
 }
-export type NowLine = { kind: 'creating' | 'working' | 'challenging' | 'draft' | 'idle'; text: string }
+export type NowLine = { kind: 'creating' | 'working' | 'challenging' | 'changed' | 'idle'; text: string }
 
 const VERB = {
   add: 'Adding',
@@ -46,23 +46,18 @@ const VERB = {
 } as const
 const clip = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
 
-/** One line, one state: what the planner is changing right now, else the draft waiting, else that the plan is as it was. */
+/** One line, one state: what the planner is changing right now, else what changed since it was sent, else that the plan is as it was. */
 export function nowOf(i: NowIn): NowLine {
   if (i.creating) return { kind: 'creating', text: `Writing the tickets · ${i.made} of ${i.total}` }
   if (i.busy) {
     const v = i.last && i.last.verb !== 'other' ? VERB[i.last.verb] : undefined
     return {
       kind: 'working',
-      text:
-        v && i.last?.name
-          ? `${v} “${clip(i.last.name)}”`
-          : i.drafted
-            ? `Drafting · ${i.drafted} so far`
-            : 'Reading the plan…',
+      text: v && i.last?.name ? `${v} “${clip(i.last.name)}”` : 'Working on the plan…',
     }
   }
   if (i.challenging) return { kind: 'challenging', text: 'Challenging this plan' }
-  if (i.drafted) return { kind: 'draft', text: `Draft of ${i.drafted} change${i.drafted === 1 ? '' : 's'}` }
+  if (i.changed) return { kind: 'changed', text: `${i.changed} change${i.changed === 1 ? '' : 's'}` }
   return { kind: 'idle', text: 'Nothing changing' }
 }
 

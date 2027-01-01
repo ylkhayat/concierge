@@ -8,25 +8,22 @@ const challenge = (o: object = {}) =>
     conclusion: { verdict: 'change', why: '', changes: [{ title: 'a' }, { title: 'b' }], open: [] },
     ...o,
   }) as never
-const scenario = { ops: [{ op: 'add' }], at: '' } as never
 const asks = [{ q: 'Which?', options: ['a', 'b'] }]
 
-test('one step at a time: your answers, the changes of the challenge, the draft, then the tracker', () => {
-  assert.equal(stepOf({ asks, challenge: challenge(), scenario }), 'answer')
-  assert.equal(stepOf({ asks: [], challenge: challenge(), scenario }), 'findings')
-  assert.equal(stepOf({ challenge: challenge({ told: true }), scenario }), 'apply')
+test('one step at a time: your answers, the changes of the challenge, then the tracker', () => {
+  assert.equal(stepOf({ asks, challenge: challenge() }), 'answer')
+  assert.equal(stepOf({ asks: [], challenge: challenge() }), 'findings')
   assert.equal(stepOf({ challenge: challenge({ told: true }) }), 'send')
   assert.equal(stepOf({}), 'send')
 })
 test('something new takes it back from sending', () => {
   const ready = { challenge: challenge({ told: true }) }
   assert.equal(stepOf(ready), 'send')
-  assert.equal(stepOf({ ...ready, scenario }), 'apply')
   assert.equal(stepOf({ ...ready, asks }), 'answer')
   assert.equal(stepOf({ challenge: challenge() }), 'findings')
 })
-test('while the planner works the button stays on the draft; a "rethink" waits for your way, not for its changes', () => {
-  assert.equal(stepOf({ busy: true, asks, challenge: challenge(), scenario }), 'apply')
+test('while the planner works nothing else is asked; a "rethink" waits for your way, not for its changes', () => {
+  assert.equal(stepOf({ busy: true, asks, challenge: challenge() }), 'send')
   assert.equal(
     changesOut({ challenge: challenge({ conclusion: { verdict: 'rethink', why: '', changes: ['x'], open: [] } }) }),
     0,

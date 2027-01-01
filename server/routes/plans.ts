@@ -1,3 +1,4 @@
+import { pendingOf } from '../planSync.ts'
 // The plans routes, out of server/index.ts: mounted on the API there.
 import { saveConfig, userConfig } from '../config.ts'
 import {
@@ -17,7 +18,7 @@ import { rulesFor, type Rules } from '../planRules.ts'
 import { type Context } from 'hono'
 import {
   addToProject as addPlanToProject,
-  applyScenario as applyPlanScenario,
+  planNow,
   spinNow,
   applyVision,
   create as createPlan,
@@ -76,14 +77,17 @@ import { bodyOf } from './validate.ts'
 
 export function plansRoutes(app: App) {
   const planErr = (c: Context, e: unknown) => c.json({ error: (e as Error).message }, 400)
-  app.get('/plans', (c) =>
-    c.json({
-      plans: allPlans().map((p) => {
+  app.get('/plans', (c) => {
+    const all = allPlans().map(planNow)
+    return c.json({
+      plans: all.map((p) => {
         const { id, title, method, nodes, busy, creating, at } = p
-        const flow = flowOf(p, allPlans())
+        const made = nodes.filter((n) => n.created).length,
+          unsent = made ? pendingOf(p, all).length : 0
+        const flow = flowOf(p, all)
         return {
           // every tie that counts: the ones said on it, and the ones its tracker holds (planFlow.ts)
-          ties: tiesOf(p, allPlans()),
+          ties: tiesOf(p, all),
           standing: flow.standing,
           now: flow.now,
           waits: flow.waits.map((w) => w.title),
@@ -91,13 +95,13 @@ export function plansRoutes(app: App) {
           title,
           method,
           count: nodes.length,
-          made: nodes.filter((n) => n.created).length,
+          made,
           // an initiative and its projects (server/initiative.ts); a project's weeks
           ...(p.idea && { idea: p.idea, brief: p.brief.slice(0, 200) }),
           ...(p.org && { org: p.org }),
-          // where its work is for, and what of it is only a draft here (the list groups by the one and says the other)
+          // where its work is for, and how much its tracker does not have yet (the list groups by the one and says the other)
           ...(repoOf(p) && { repo: repoOf(p) }),
-          ...(p.scenario?.ops.length && { draft: p.scenario.ops.length }),
+          ...(unsent && { unsent }),
           ...(p.kind && { kind: p.kind }),
           ...(p.within && { within: p.within }),
           ...(p.appetite && { weeks: p.appetite.weeks }),
@@ -106,8 +110,8 @@ export function plansRoutes(app: App) {
           at,
         }
       }),
-    }),
-  )
+    })
+  })
   app.post('/plans', async (c) => {
     const a = await bodyOf(c, NewPlanBody)
     if (!a.ok) return a.res
@@ -450,13 +454,6 @@ export function plansRoutes(app: App) {
     if (!p) return c.json({ error: 'No such plan' }, 404)
     const no = spinNow(p, { op: 'spinoff', title: b.title ?? '', ids: b.ids ?? [], tie: b.tie as never }, 'you')
     return no ? c.json({ error: no }, 400) : c.json(p)
-  })
-  app.post('/plans/:id/scenario/apply', async (c) => {
-    try {
-      return c.json(await applyPlanScenario(c.req.param('id')))
-    } catch (e) {
-      return planErr(c, e)
-    }
   })
   app.post('/plans/:id/edit', async (c) => {
     const a = await bodyOf(c, PlanOps)

@@ -3568,14 +3568,26 @@ const mock = http
       return json(res, { ...withRun(planP1()), challenge: challengeAsked })
     }
     const challenge = CHALLENGES[/[?&]mock=(\w+)/.exec(req.headers.referer ?? '')?.[1]] ?? challengeAsked
-    // ?mock=findings, todraft, tosend: the head's one button at each of its steps (src/plans/step.ts; with none, it asks for your answers)
-    const at = /[?&]mock=(findings|todraft|tosend)/.exec(req.headers.referer ?? '')?.[1]
+    // ?mock=findings, tosend: the head's one button at each of its steps (src/plans/step.ts; with none, it asks for your answers)
+    const at = /[?&]mock=(findings|tosend)/.exec(req.headers.referer ?? '')?.[1]
     if (p === '/plans/p1')
       return json(res, {
         ...withRun(planP1()),
         ...(challenge && { challenge }),
         ...(at && { asks: [], challenge: at === 'findings' ? CHALLENGES.notin : challenged }),
-        ...(at === 'tosend' && { scenario: undefined }),
+        // (already in Linear, changed since: the strip over the board says what changed, the button how much is left to send)
+        ...(at === 'tosend' && {
+          nodes: planP1().nodes.map((n) => ({ ...n, created: n.created ?? { id: n.id, identifier: n.id, url: '#' } })),
+          pending: [
+            { kind: 'create', id: 'n1', title: 'Spike: provider zero-seat cycle', what: ['new'] },
+            {
+              kind: 'update',
+              id: 't4',
+              title: 'Resuming mid-cycle charges a prorated amount',
+              what: ['estimate 3 → 5'],
+            },
+          ],
+        }),
       })
     function planP1() {
       return {
