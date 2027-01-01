@@ -32,7 +32,7 @@ import {
   openaiLoginState,
   geminiSignedIn,
 } from '../providers.ts'
-import { pendingFor } from '../fixes.ts'
+import { pendingFor } from '../worktree/fixes.ts'
 import { REPLIES_NOTE, draftsFor } from '../replies.ts'
 import { MOVES_REMINDER } from '../moves.ts'
 import { slot } from '../roles.ts'

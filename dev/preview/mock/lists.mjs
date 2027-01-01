@@ -401,7 +401,7 @@ export const mockDomain = {
     p.stack = refs
     p.base = refs[i].base
   })
-  // MOCK_CONFLICT=1: the middle PR is behind the one under it, and a merge would conflict (server/conflicts.ts);
+  // MOCK_CONFLICT=1: the middle PR is behind the one under it, and a merge would conflict (server/worktree/conflicts.ts);
   // MOCK_CONFLICT=behind: behind only
   if (process.env.MOCK_CONFLICT && st[1]) {
     st[1].behindBase = true

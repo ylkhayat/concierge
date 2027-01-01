@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { verdict } from './worktrees.ts'
+import { verdict } from './cleanup.ts'
 
 test('worktree cleanup never takes work, and takes what is idle', () => {
   const w = { path: '/x', gone: false, dirty: 0, unpushed: 0, touchedAgo: 3600_000, crit: false }
@@ -36,12 +36,12 @@ test('worktree cleanup never takes work, and takes what is idle', () => {
 })
 
 test("a PR's own worktrees: its Explain copy, its review folder, and its branch, nothing else", async () => {
-  const { belongsTo } = await import('./worktrees.ts')
-  const { config } = await import('./store.ts')
+  const { belongsTo } = await import('./cleanup.ts')
+  const { config } = await import('../store.ts')
   config.repos['o/r'] = '/code/r'
   config.agent.worktree = '{repoPath}/.claude/worktrees/review-pr-{number}'
   const pr = { id: 'o/r#7', repo: 'o/r', number: 7, head: 'fix-7' }
-  const { WT_DIR } = await import('./config.ts')
+  const { WT_DIR } = await import('../config.ts')
   const own = `${WT_DIR}/o-r-7`
   assert.ok(belongsTo({ repo: 'o/r', path: own }, pr))
   assert.ok(belongsTo({ repo: 'o/r', path: '/code/r/.claude/worktrees/review-pr-7' }, pr))
@@ -51,7 +51,7 @@ test("a PR's own worktrees: its Explain copy, its review folder, and its branch,
 })
 
 test('a squash-merged or rebased branch counts as landed; one with work main lacks does not', async () => {
-  const { landed } = await import('./worktrees.ts')
+  const { landed } = await import('./cleanup.ts')
   const { execFileSync } = await import('node:child_process')
   const { mkdtempSync, writeFileSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
@@ -82,8 +82,8 @@ test('a squash-merged or rebased branch counts as landed; one with work main lac
 })
 
 test("a closed PR's worktree is found by its branch or its folder's name", async () => {
-  const { closedPrOf } = await import('./worktrees.ts')
-  const { state } = await import('./store.ts')
+  const { closedPrOf } = await import('./cleanup.ts')
+  const { state } = await import('../store.ts')
   state.prs['o/r#5596'] = { id: 'o/r#5596', repo: 'o/r', number: 5596, head: 'fix-x', closed: true } as never
   state.prs['o/r#5600'] = { id: 'o/r#5600', repo: 'o/r', number: 5600, head: 'open-y' } as never
   assert.equal(closedPrOf('o/r', '/h/.local/state/revise/wt-5596'), 5596)

@@ -25,7 +25,7 @@ toward it.
   as GitHub has it (`bringForward`, `server/codeRead.ts`): moved when GitHub says it moved, on a timer and before a read,
   whoever is at work; what is left in one against that is kept under `refs/concierge/kept/`. Every change is made in a
   worktree, which starts from its branch as GitHub has it at that moment (`concierge-wt`).
-- **A fix is a record Concierge owns** (`state.fixes`, `server/fixes.ts`): patch text, replicated with the state. The
+- **A fix is a record Concierge owns** (`state.fixes`, `server/worktree/fixes.ts`): patch text, replicated with the state. The
   `refs/concierge/fix/<head>` ref an agent writes is only a drop box, emptied into the ledger when its run ends. Whether a
   fix is already in is decided by content, never by author, date or subject.
 - **A drafted reply is a record too** (`state.replies`, `server/replies.ts`): agents list them in a `deck-replies` block;
@@ -65,10 +65,10 @@ toward it.
   what older rounds left (cut patches rebuilt, unposted drafts re-listed).
 - **Publish lands only pending fixes and never moves the base** (`landStack`): it applies each PR's fixes, restacks what is
   above them, and pushes once. Bringing a stack up to date with develop is a separate action.
-- **Smart publish lands fast, and only a conflict waits on an agent** (server/land.ts, actions.ts landStack): each PR's fixes
+- **Smart publish lands fast, and only a conflict waits on an agent** (server/worktree/land.ts, actions.ts landStack): each PR's fixes
   go on in git's object store (a scratch index), no checkout, in seconds, each branch pushed under a lease on the sha it was
   built from. A fix that doesn't apply is left out and goes back to its PR's agent. What sits above a PR that changed is then
-  restacked by `gh stack rebase` (server/ghstack.ts), the agent resolving a conflict: one button, no separate rebase to find.
+  restacked by `gh stack rebase` (server/worktree/restack.ts), the agent resolving a conflict: one button, no separate rebase to find.
 - **Stacks are GitHub's.** The stack a PR is in is read from its `stack` object and the Stacks API; linking is the Stacks API
   (`link-stack`); landing is `merge-stack` (merge-async: GitHub lands everything open below with it and retargets the PR
   above; the uuid is kept in state so a restart polls the same merge). The cascade is `gh stack rebase` in a scratch clone of
@@ -76,7 +76,7 @@ toward it.
   then `gh stack rebase --continue`. **Never `gh stack push` or `gh stack sync`**: they force-push every branch of the stack
   from wherever they run, over someone else's push to a middle branch. Concierge pushes each branch itself under
   `--force-with-lease=<branch>:<sha it last saw>`; a rejected lease stops all of it and names the PR (a test reads the source for it).
-- **Agents take worktrees from the pool** (`concierge-wt <ref>`, server/gate.ts), never `git worktree add`: a reused one, the
+- **Agents take worktrees from the pool** (`concierge-wt <ref>`, server/worktree/pool.ts), never `git worktree add`: a reused one, the
   free one closest to the ref, leased to the run until its processes end. Disk stays bounded and packages install once.
 - **Agents work in Concierge's own clones** (DECK_CLONES, a Docker volume) and their worktrees beside them (WT_DIR), never
   through the macOS bind mount: a worktree there took minutes. The person's own clones stay theirs.

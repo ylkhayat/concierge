@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { promisify } from 'node:util'
 import { restackChain } from './actions.ts'
-import { conflictOf, landMerge, linkStack, pushLeased, rebaseStack, scratchClone, type Conflict } from './ghstack.ts'
+import { landMerge, linkStack } from './ghstack.ts'
+import { conflictOf, pushLeased, rebaseStack, scratchClone, type Conflict } from './worktree/restack.ts'
 import { state, type Pr } from './store.ts'
 // these pushes and writes are a person's click (to local bare repos and a fake gh): the switch on lets them out
 ;(state.settings as { publish?: boolean }).publish = true

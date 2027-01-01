@@ -1,4 +1,4 @@
-import { HOOKS_DIR } from '../gate.ts'
+import { WT_TOOL } from '../worktree/pool.ts'
 import { stat, writeFile } from 'node:fs/promises'
 import { stopOf as bgStopOf, viewOf as bgViewOf, type BgTask } from '../background.ts'
 import { join } from 'node:path'
@@ -35,10 +35,10 @@ import { keepAccountLogins, onFallbackToken } from '../claudeLogin.ts'
 import { checkSignIns, lapsedSignIns, signedIn } from '../signin.ts'
 import { SECRETS_FILE } from '../scrub.ts'
 import { applyConnectors } from '../connections.ts'
-import { poolHere } from '../pool.ts'
+import { poolHere } from '../worktree/slots.ts'
 import { branchMoved, readyHere as codeReady } from '../codeRead.ts'
 import { accountOf, accounts, identityOf } from '../providers.ts'
-import { drain as drainFixes, taken as takenFixes } from '../fixes.ts'
+import { drain as drainFixes, taken as takenFixes } from '../worktree/fixes.ts'
 import { jobCheck, jobText, startJob, type Watch } from '../watch.ts'
 import { ask as joinAsk, hello as joinHello, status as joinStatus } from '../join.ts'
 import { config, prune, save, slow, state, STATE_DIR, snapshotNow } from '../store.ts'
@@ -529,7 +529,7 @@ export function startStream() {
         const w = { ...b.w, job: { ...b.w.job! } },
           clone = config.repos[w.repo]
         if (!clone) return { job: { ...w.job, error: `no clone of ${w.repo} on ${fleet.machine}` }, check: 'true' }
-        await startJob(w, clone, b.ref, join(HOOKS_DIR, 'bin', 'concierge-wt'), join(STATE_DIR, 'jobs'))
+        await startJob(w, clone, b.ref, WT_TOOL, join(STATE_DIR, 'jobs'))
         return { job: w.job, check: w.check }
       },
       'job-check': async (b: { check: string }) => jobCheck(String(b.check)),
@@ -544,10 +544,7 @@ export function startStream() {
             /* gone */
           }
         }
-        if (j.dir)
-          await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['done', j.dir], { cwd: j.dir }).catch(
-            () => {},
-          )
+        if (j.dir) await promisify(execFile)(WT_TOOL, ['done', j.dir], { cwd: j.dir }).catch(() => {})
         return `${await jobText(w, b.met)}\n(It ran on ${fleet.machine}.)`
       },
       'fixes-out': async (b: { repo?: string; since?: string; heads?: string[] }) => {

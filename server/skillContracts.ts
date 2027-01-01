@@ -54,7 +54,7 @@ export const CONTRACTS: Contract[] = [
   {
     id: 'fix-ref',
     label: 'Fix mark for Publish',
-    readBy: 'server/fixes.ts, server/side.ts fixRef',
+    readBy: 'server/worktree/fixes.ts, server/side.ts fixRef',
     stated: 'stackSkill.ts stackContract',
     format: 'git update-ref refs/concierge/fix/<its branch> HEAD',
     markers: [/refs\/concierge\/fix\//],
@@ -62,8 +62,8 @@ export const CONTRACTS: Contract[] = [
   {
     id: 'worktree-pool',
     label: 'Worktrees from the pool',
-    readBy: 'server/gate.ts (concierge-wt)',
-    stated: 'gate.ts WT_NOTE',
+    readBy: 'server/worktree/pool.ts (concierge-wt)',
+    stated: 'worktree/pool.ts WT_NOTE',
     format: '`wt=$(concierge-wt origin/<branch or ref>)`',
     markers: [/\bconcierge-wt\b/],
   },

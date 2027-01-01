@@ -3,7 +3,7 @@
 import { busy } from './actions.ts'
 import type { Facts } from './contract.ts'
 import { isAdrPr, prFact, ticketFact } from './facts.ts'
-import { pendingFor } from './fixes.ts'
+import { pendingFor } from './worktree/fixes.ts'
 import { trunkOf } from './github.ts'
 import { knownTicket } from './linear.ts'
 import { draftsFor } from './replies.ts'

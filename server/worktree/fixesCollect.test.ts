@@ -9,10 +9,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { drain, pendingFor, taken } from './fixes.ts'
-import { token } from './machines.ts'
-import { collectFixes } from './runner.ts'
-import { config, db, state, type Pr } from './store.ts'
-import { serveWorker } from './worker.ts'
+import { token } from '../machines.ts'
+import { collectFixes } from '../runner.ts'
+import { config, db, state, type Pr } from '../store.ts'
+import { serveWorker } from '../worker.ts'
 
 after(() => setTimeout(() => process.exit(process.exitCode ?? 0), 300).unref())
 

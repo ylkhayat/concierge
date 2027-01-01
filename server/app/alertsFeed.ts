@@ -1,5 +1,5 @@
 // --- what follows an event: a run that ended, a watch that held, a go whose step is over; each said in the Activity ---
-import { HOOKS_DIR } from '../gate.ts'
+import { WT_TOOL } from '../worktree/pool.ts'
 import { readFile, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
@@ -34,7 +34,7 @@ import { STOPPED } from '../runner.ts'
 import { children, tell, planSpent, bus, note, cancelExec, enqueueExec, ticketBusy } from '../runner.ts'
 import { onceIn } from '../effects.ts'
 import { spentText } from '../usage.ts'
-import { fixTipIn, pendingFor } from '../fixes.ts'
+import { fixTipIn, pendingFor } from '../worktree/fixes.ts'
 import {
   addWatches,
   jobCheck,
@@ -434,10 +434,7 @@ export async function endWatch(w: Watch) {
         /* gone */
       }
     }
-    if (w.job.dir)
-      await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['done', w.job.dir], { cwd: w.job.dir }).catch(
-        () => {},
-      )
+    if (w.job.dir) await promisify(execFile)(WT_TOOL, ['done', w.job.dir], { cwd: w.job.dir }).catch(() => {})
   }
   delete state.watches![w.id]
 }
@@ -624,10 +621,7 @@ export async function wakeWatch(w: Watch, met: boolean, blocked?: boolean): Prom
         /* gone */
       }
     }
-    if (w.job.dir)
-      await promisify(execFile)(join(HOOKS_DIR, 'bin', 'concierge-wt'), ['done', w.job.dir], { cwd: w.job.dir }).catch(
-        () => {},
-      )
+    if (w.job.dir) await promisify(execFile)(WT_TOOL, ['done', w.job.dir], { cwd: w.job.dir }).catch(() => {})
     const t = state.background?.[w.key]?.find((x) => x.id === `side-${w.id}`)
     if (t && !t.endedAt && !t.stoppedAt) t.endedAt = at
     note(where, { at, kind: 'event', text: `The job on the side ended: ${w.job.cmd.slice(0, 200)}` })
@@ -676,7 +670,7 @@ export async function startJobs(): Promise<boolean> {
     } else if (!config.repos[w.repo]) {
       w.job.error = `no clone of ${w.repo} on this machine`
       continue
-    } else await startJob(w, config.repos[w.repo], ref, join(HOOKS_DIR, 'bin', 'concierge-wt'), join(STATE_DIR, 'jobs'))
+    } else await startJob(w, config.repos[w.repo], ref, WT_TOOL, join(STATE_DIR, 'jobs'))
     const at = new Date().toISOString(),
       where = w.key.startsWith('exec:') ? w.key : `pr:${w.key}`
     // shown with the run's background work (stoppable there, its output read live); told is set: the job's end wakes it, once.

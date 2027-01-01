@@ -6,8 +6,8 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Fix } from './fixes.ts'
-import { assertCommand } from './publish.ts'
-import { onText } from './chunks.ts'
+import { assertCommand } from '../publish.ts'
+import { onText } from '../chunks.ts'
 
 export type Outcome = { id: string; state: 'landed' | 'spent' | 'failed'; why?: string }
 type R = { code: number; out: string; err: string }

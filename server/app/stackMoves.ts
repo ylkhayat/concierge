@@ -27,7 +27,7 @@ import {
   type StackStep,
 } from '../stackOffer.ts'
 import type { Offered } from '../contract.ts'
-import { repair } from '../fixes.ts'
+import { repair } from '../worktree/fixes.ts'
 import type { Now } from '../contract.ts'
 import { withDirections, type Go } from '../moves.ts'
 import { slot } from '../roles.ts'

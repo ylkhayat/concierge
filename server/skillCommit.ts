@@ -30,7 +30,7 @@ const git = async (dir: string, args: string[], timeout = 60_000) => {
 /**
  * Who a commit made here is by, when the machine names nobody (no git config, no GIT_AUTHOR_*: a fresh container): git
  * then refuses to commit, and Open PR failed with git's own words. Concierge itself, as its other commits are
- * (setup.ts, worktrees.ts); nothing when somebody is configured.
+ * (setup.ts, worktree/cleanup.ts); nothing when somebody is configured.
  */
 async function asWhom(dir: string): Promise<string[]> {
   const known = await Promise.all(

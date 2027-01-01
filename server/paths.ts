@@ -15,3 +15,5 @@ export const STATE_DIR = pick(process.env.XDG_STATE_HOME ?? join(homedir(), '.lo
 export const CONFIG_DIR = pick(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'))
 export const setting = (name: string): string | undefined =>
   process.env[`CONCIERGE_${name}`] ?? process.env[`REVIEW_DECK_${name}`]
+/** Where the hooks and the tools every agent run is given are written (gate.ts). */
+export const HOOKS_DIR = join(STATE_DIR, 'githooks')

@@ -1,7 +1,7 @@
 import { Bot, FolderGit2, Gauge, MessagesSquare, Power, RotateCcw } from 'lucide-react'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Load as LoadT, Target } from '../../server/load.ts'
-import type { Worktree } from '../../server/worktrees.ts'
+import type { Worktree } from '../../server/worktree/cleanup.ts'
 import { ago, api } from '../lib.ts'
 import { ArmLabel, useArm } from '../arm.tsx'
 import { useAct } from '../act.ts'

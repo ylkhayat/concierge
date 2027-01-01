@@ -375,7 +375,7 @@ type State = {
   corrections?: Record<string, import('./corrections.ts').Correction> // yours, on their way to your playbook (corrections.ts)
   threads?: Record<string, import('./threads.ts').ThreadRec> // a review thread's record: your held turns, the agent's conclusion (threads.ts)
   drafts?: Record<string, import('./drafts.ts').Draft> // tasks held in Concierge until they are published (drafts.ts)
-  fixes?: Record<string, import('./fixes.ts').Fix> // the fix ledger: what Publish lands, as patches Concierge owns (fixes.ts)
+  fixes?: Record<string, import('./worktree/fixes.ts').Fix> // the fix ledger: what Publish lands, as patches Concierge owns (fixes.ts)
   background?: Record<string, import('./background.ts').BgTask[]> // what agents started in the background, per run key
   runs?: import('./runRecord.ts').Runs // every agent run of the last month, one record each (runRecord.ts)
   claudeLogin?: boolean // agents run on your full claude.ai login (its connectors come with it), not the model-only token
@@ -645,7 +645,7 @@ try {
   console.error(`state: couldn't keep the fixes' patch text apart from them (${(e as Error).message}): left as it was`)
 }
 /** The patch text of a fix (undefined: there is none kept). In the fix itself only until its first save (write). */
-export const patchOf = (f: Pick<import('./fixes.ts').Fix, 'id' | 'patch'>): string | undefined => {
+export const patchOf = (f: Pick<import('./worktree/fixes.ts').Fix, 'id' | 'patch'>): string | undefined => {
   if (f.patch !== undefined) return f.patch
   const j = db.get(patchKey(f.id))
   return j === undefined ? undefined : (JSON.parse(j) as string)

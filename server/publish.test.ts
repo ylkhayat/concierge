@@ -26,7 +26,8 @@ import {
   waitingForPublish,
   withGrant,
 } from './publish.ts'
-import { gateEnv, GH_RO, GIT_RO, HOOKS_DIR, writeGate } from './gate.ts'
+import { gateEnv, GH_RO, GIT_RO, writeGate } from './gate.ts'
+import { HOOKS_DIR } from './paths.ts'
 import { ghCall, ghSend, graphql } from './github.ts'
 import { gql } from './linear.ts'
 import { linearWrites, offDeny } from './launch.ts'
@@ -542,7 +543,8 @@ test('every server spawn of a git push or a gh write asks the switch first', () 
   // forcePush and app/logins.ts rerequestReviews, setup.ts takeOff, issues.ts run); explain.ts and facts.ts only name the word
   const guarded = [
     'server/actions.ts',
-    'server/land.ts',
+    'server/worktree/land.ts',
+    'server/worktree/restack.ts',
     'server/app/logins.ts',
     'server/app/alertsFeed.ts',
     'server/setup.ts',

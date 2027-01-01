@@ -99,7 +99,7 @@ async function setAside(dir: string, commits: string[], at: string, tree: string
 }
 /**
  * One of Concierge's clones, put on GitHub's default branch as it is now, always and at once: it is there to be read,
- * and whoever changes something does it in a worktree (gate.ts WT_NOTE), which carries the change. What is left in it
+ * and whoever changes something does it in a worktree (worktree/pool.ts WT_NOTE), which carries the change. What is left in it
  * against that (a change, a commit, another branch, a rebase half done) is kept aside first. Undefined when it is
  * current, else why it isn't.
  */

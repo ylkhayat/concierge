@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { fleet } from '../fleet.ts'
 import { watchers, type Launch } from '../launches.ts'
 import { onTransition } from '../lifecycle.ts'
-import { pendingFor } from '../fixes.ts'
+import { pendingFor } from '../worktree/fixes.ts'
 import { draftsFor } from '../replies.ts'
 import { stale } from '../live.ts'
 import {

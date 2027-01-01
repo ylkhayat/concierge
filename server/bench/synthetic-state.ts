@@ -2,7 +2,7 @@
 // built from a counter, so two runs measure the same thing. Nothing here is read from an install.
 import { sigOf } from '../deps.ts'
 import type { StateDb } from '../db.ts'
-import type { Fix } from '../fixes.ts'
+import type { Fix } from '../worktree/fixes.ts'
 import { apart } from '../patches.ts'
 
 export const ME = 'dev'

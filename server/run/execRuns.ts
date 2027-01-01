@@ -87,7 +87,7 @@ import { keptMethod } from '../method.ts'
 import { askBlock, cardsIn, DECIDE_NOTE, type Cards } from '../next.ts'
 import { unreadAnswer } from '../errors.ts'
 import { contractNote } from '../skillContracts.ts'
-import { WT_NOTE } from '../gate.ts'
+import { WT_NOTE } from '../worktree/pool.ts'
 import { every } from '../every.ts'
 import * as times from '../startTimes.ts'
 

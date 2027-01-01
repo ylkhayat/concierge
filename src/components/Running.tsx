@@ -16,7 +16,7 @@ import {
   TerminalSquare,
   Zap,
 } from 'lucide-react'
-import type { Slot } from '../../server/pool.ts'
+import type { Slot } from '../../server/worktree/slots.ts'
 import type { BgTask } from '../../server/background.ts'
 import { useApi } from '../query.ts'
 import { ago } from '../time.ts'

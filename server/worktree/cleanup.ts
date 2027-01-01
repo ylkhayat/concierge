@@ -3,11 +3,11 @@
 // open PR's review stays. Only the folder goes; branches are kept, and a detached HEAD is kept under refs/concierge/kept/.
 import { access, readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { capture } from './proc.ts'
-import { CRIT_DIR } from './crit.ts'
-import { fill, formerRepos, WT_DIR } from './config.ts'
-import { config, state, type Pr } from './store.ts'
-import { STATE_DIR } from './paths.ts'
+import { capture } from '../proc.ts'
+import { CRIT_DIR } from '../crit.ts'
+import { fill, formerRepos, WT_DIR } from '../config.ts'
+import { config, state, type Pr } from '../store.ts'
+import { STATE_DIR } from '../paths.ts'
 
 const run = capture
 const git = (cwd: string, ...args: string[]) =>

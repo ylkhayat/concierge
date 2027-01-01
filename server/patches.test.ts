@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { StateDb } from './db.ts'
-import type { Fix } from './fixes.ts'
+import type { Fix } from './worktree/fixes.ts'
 
 // what a patch may hold: a last line that is one space, no newline at the end, characters outside Latin-1, line
 // separators, half a surrogate pair, and the word the fix's own text is looked for by
@@ -161,7 +161,7 @@ test('following a machine on the version before: its whole fixes are taken apart
 })
 
 test('a fix whose text is gone is left out of a Publish and says so: never landed as nothing', async () => {
-  const { landFixes } = await import('./land.ts')
+  const { landFixes } = await import('./worktree/land.ts')
   const { execFileSync } = await import('node:child_process')
   const root = mkdtempSync(join(tmpdir(), 'rd-patches-git-')),
     git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: root })

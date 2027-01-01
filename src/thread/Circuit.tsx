@@ -4,7 +4,7 @@
 // what that agent runs, pulsing while live, dimmed a minute once done, then gone. It redraws on every change the server sends.
 import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Lane } from '../../server/pipeline.ts'
-import type { Slot } from '../../server/pool.ts'
+import type { Slot } from '../../server/worktree/slots.ts'
 import type { PrView } from '../lib.ts'
 import { useApi } from '../query.ts'
 import { plain } from '../components/StackNav.tsx'
@@ -187,7 +187,7 @@ export function Circuit({
     const t = setInterval(() => setNow(Date.now()), 5000)
     return () => clearInterval(t)
   }, [live])
-  // the agents' worktrees (server/pool.ts), on every machine: which one each PR is worked in
+  // the agents' worktrees (server/worktree/slots.ts), on every machine: which one each PR is worked in
   const repo = members[0]?.repo
   const all = (useApi<Slot[]>('/pool', { refetchInterval: 15_000 }).data ?? []).filter((x) => x.repo === repo)
   // the pool's slots get the squares; the worktrees agents made themselves (a review's) show only on their PR

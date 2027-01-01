@@ -1,13 +1,13 @@
-// The agents' worktree pool as it is now (gate.ts POOL_SCRIPT keeps it): which worktree each one is, what it holds and
+// The agents' worktree pool as it is now (pool.ts POOL_SCRIPT keeps it): which worktree each one is, what it holds and
 // whether a run has it, on this machine and every other one, so the Circuit can show where each PR is being worked.
 import { readdir, readFile, readlink, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { capture } from './proc.ts'
-import { WT_DIR } from './config.ts'
-import { fleet } from './fleet.ts'
-import { BOOT } from './gate.ts'
-import { ask } from './machines.ts'
-import { config } from './store.ts'
+import { capture } from '../proc.ts'
+import { WT_DIR } from '../config.ts'
+import { fleet } from '../fleet.ts'
+import { BOOT } from './pool.ts'
+import { ask } from '../machines.ts'
+import { config } from '../store.ts'
 
 export type Slot = {
   machine: string

@@ -1,7 +1,7 @@
 // The Agents view's rows, in plain words. Pure (agentRows.test.ts): the server's /running (runs, worktrees, machines) and
 // what the Inbox says waits on you go in; the rows, their sections, the sentence under each and the machines come out.
 // Nothing here knows a screen. The words are for the owner, never jargon: "Watching CI on #6001, then revise".
-import type { Slot } from '../../../server/pool.ts'
+import type { Slot } from '../../../server/worktree/slots.ts'
 import { short } from '../../time.ts'
 import type { Standing } from '../../../shared/workState.ts'
 import { agentSection, ticketsIn, workOf, type AgentSection } from '../../../shared/agents.ts'

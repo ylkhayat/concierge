@@ -1,7 +1,8 @@
 // --- exec mode: your Linear tickets, shipped by the configured exec command ---------------------
 import { asTicket, isDraft } from '../drafts.ts'
 import { openDrafts, publishDraft } from './newTask.ts'
-import { runTag, shrinkPool } from '../gate.ts'
+import { runTag } from '../gate.ts'
+import { shrinkPool } from '../worktree/pool.ts'
 import { readFile, stat } from 'node:fs/promises'
 import { openTasks, view as bgView, type BgTask } from '../background.ts'
 import { join } from 'node:path'
@@ -55,8 +56,8 @@ import {
   startClaudeLogin,
   stopUsingLogin,
 } from '../claudeLogin.ts'
-import { cleanWorktrees, worktrees } from '../worktrees.ts'
-import { poolAll } from '../pool.ts'
+import { cleanWorktrees, worktrees } from '../worktree/cleanup.ts'
+import { poolAll } from '../worktree/slots.ts'
 import { phaseDoing } from '../../src/phases.ts'
 import { planStacks, valid, validPrep, type Prep } from '../plan.ts'
 import { fill, saveConfig, userConfig } from '../config.ts'
@@ -882,7 +883,7 @@ export const syncSkills = () =>
     ? Promise.resolve()
     : syncOrgSkills().catch((e) => console.warn('org skills:', (e as Error).message))
 // The Running view: every agent at work or queued, any run something it started still runs for (or ended unread), and
-// the worktrees they hold (pool.ts). Each background list itself is read from the run's own /background.
+// the worktrees they hold (worktree/slots.ts). Each background list itself is read from the run's own /background.
 // what kind of work a PR's run is at, in the words the Agents view shows under its row
 export const JOB_DOING: Record<string, string> = {
   review: 'Reviewing',
@@ -1512,7 +1513,7 @@ export function startTicketBoard() {
   })
   // the connections routes: server/routes/connections.ts
   connectionsRoutes(app, { execBoard, pushConnectors: () => pushConnectors() }) // (defined further down: called through, not passed before it exists)
-  // the agents' worktree pool on every machine (pool.ts): the Circuit shows which one each PR is worked in
+  // the agents' worktree pool on every machine (worktree/slots.ts): the Circuit shows which one each PR is worked in
   app.get('/pool', async (c) => c.json(await poolAll()))
   // a task held in Concierge is published: it becomes a real ticket (your click: publish.ts CLICKS), and keeps its runs
   app.post('/drafts/:id/publish', async (c) => {
@@ -1648,7 +1649,7 @@ export function startTicketBoard() {
   app.get('/worktrees/auto', (c) => c.json({ on: state.autoClean, last: state.lastClean }))
   setTimeout(sweep, 2 * 60_000) // after boot, once restarted work has settled
   every('worktree sweep', sweep, 10 * 60_000)
-  // the agents' worktree pool shrinks back to its warm few (gate.ts shrinkPool); leased ones are never touched
+  // the agents' worktree pool shrinks back to its warm few (worktree/pool.ts shrinkPool); leased ones are never touched
   every('worktree pool', () => void shrinkPool(Object.values(config.repos)), 5 * 60_000)
   setTimeout(() => void worktrees().catch(() => {}), 30_000) // size them in the background before anyone opens the list
   // stopped runs go again: one (its key), or every one in the list

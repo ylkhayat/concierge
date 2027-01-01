@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { POOL_SCRIPT } from './gate.ts'
+import { POOL_SCRIPT } from './pool.ts'
 
 // A run holds its worktree while it is alive. On Linux the pool knows that by a process carrying the run's id in its
 // environment (gate.ts alive); elsewhere by the lease's age. So each run these tests name has a process of its own.
@@ -175,7 +175,7 @@ test("a worktree the server took is free once it restarts, even when the new ser
 })
 
 test('the pool keeps 5 for the whole machine: the repository used last first, the rest share what is left', async () => {
-  const { allot } = await import('./gate.ts')
+  const { allot } = await import('./pool.ts')
   const k = allot(
     [
       { clone: '/c/desk', n: 2, last: 1 },

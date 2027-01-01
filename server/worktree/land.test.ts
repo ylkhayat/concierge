@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { harvest, record, type Fix } from './fixes.ts'
 import { applyInMemory, landFixes } from './land.ts'
-import { state } from './store.ts'
+import { state } from '../store.ts'
 // these pushes are a person's Publish (to local bare repos): the switch on lets them out; off is server/publish.test.ts
 ;(state.settings as { publish?: boolean }).publish = true
 

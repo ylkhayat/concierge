@@ -8,8 +8,8 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
-import { groupBy, perPass } from './onePass.ts'
-import { patchOf } from './store.ts'
+import { groupBy, perPass } from '../onePass.ts'
+import { patchOf } from '../store.ts'
 
 export const MAILBOX = 'refs/concierge/fix/'
 

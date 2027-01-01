@@ -8,7 +8,7 @@ import { prKey, ticketKey, type Direction, type Facts, type Go, type Move, type 
 import { condEnding, NO_CHECKS_MS, type Cond, type PrFacts } from './conds.ts'
 import { classify, retryOrStop } from './errors.ts'
 import { changed, prFact, sigOf, type PrEnv } from './facts.ts'
-import { fixTip, type Fix } from './fixes.ts'
+import { fixTip, type Fix } from './worktree/fixes.ts'
 import { atBoot } from './lifecycle.ts'
 import { condOf, directionsOf, planGo, prForStep } from './moves.ts'
 import { nowOf } from './now.ts'

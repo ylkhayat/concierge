@@ -1,7 +1,7 @@
 // What Publish will send for a pull request, in the words a person reads before pressing it: each fix by its commit's
 // subject, its files and its size; each reply by who it answers, where, what they said and what is said back. Read from
 // the ledgers (fixes.ts, replies.ts) and the threads the last sync kept. Pure (held.test.ts).
-import type { Fix } from './fixes.ts'
+import type { Fix } from './worktree/fixes.ts'
 import type { Reply } from './replies.ts'
 import type { Pr } from './store.ts'
 

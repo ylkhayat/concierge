@@ -1,6 +1,6 @@
 // Early conflict detection: would these two branches merge? Answered with `git merge-tree --write-tree`, which merges
 // in memory (it writes objects, never a checkout, index or ref), so it is safe next to a live worktree and an agent.
-import { git } from './atlas.ts'
+import { git } from '../atlas.ts'
 
 export type Prediction = { clean: true } | { clean: false; files: string[] } | { error: string }
 export type ConflictPair = { a: string; b: string; files: string[] }
