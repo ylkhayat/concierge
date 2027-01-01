@@ -428,7 +428,13 @@ export function discussionsRoutes(
       apart = component(b, workEdges)
     if (!keep.has(b)) {
       const id = randomUUID().slice(0, 8)
-      state.works![id] = { id, at: new Date().toISOString(), said: [...w.said], links: [] }
+      state.works![id] = {
+        id,
+        at: new Date().toISOString(),
+        said: [...w.said],
+        ...(w.account && { account: w.account }),
+        links: [],
+      }
       for (const k of apart) state.workOf![k] = id
     }
     save()

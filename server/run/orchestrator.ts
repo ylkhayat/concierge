@@ -62,7 +62,7 @@ import { bus, children, loadActivity, note, orphaned, resultIn } from './base.ts
 import { runKey, startExec } from './execRuns.ts'
 import { type Ended } from './oneRun.ts'
 import { cancelled, paused } from './sessions.ts'
-import { canRun, fresh, start, startChat, startSetup, startVisuals, waitingOn } from './prRuns.ts'
+import { canRun, fresh, placedFor, start, startChat, startSetup, startVisuals, waitingOn } from './prRuns.ts'
 import { reach } from '../launch.ts'
 import { windowsOf } from '../usage.ts'
 import { onText } from '../chunks.ts'
@@ -500,6 +500,23 @@ export function whyNot(p: ProviderId): { why: string; until?: number } | undefin
 export const windowsFor = (p: ProviderId) =>
   kindOf(p) === 'claude' ? usageOf(p) : kindOf(p) === 'openai' ? codexWindowsOf(p) : undefined
 
+/** Each account as it stands: how much of its session and week is used and when they start over, and whether it can take
+ *  work now (why not, and until when). The meter on the rail and the chat box's picker both say it from here. */
+export const seats = () =>
+  accounts().map((a) => {
+    const no = whyNot(a.id),
+      w = windowsFor(a.id)
+    return {
+      id: a.id,
+      label: a.label,
+      kind: a.kind,
+      usable: !no,
+      ...(no && { why: no.why, until: no.until }),
+      ...(w && { windows: { five: w.five, seven: w.seven } }),
+    }
+  })
+export type Seat = ReturnType<typeof seats>[number]
+
 /** Who takes each kind of fresh work now: the chosen account, or the fallback standing in for it, and why. */
 export function routing() {
   return (['review', 'revise', 'exec', 'small'] as Work[]).map((work) => {
@@ -727,7 +744,7 @@ export function pumpNow() {
               go: (on?: string) => start(p, on),
               place: {
                 repo: p.repo,
-                provider: p.job.provider ?? providerFor(p.mine ? 'revise' : 'review', p.repo),
+                provider: placedFor(p.job, p.mine ? 'revise' : 'review', p.repo),
                 prefer: p.job.machine,
                 review: true,
               },
@@ -812,7 +829,7 @@ export function pumpNow() {
   const slots = Math.min(state.settings.maxJobs, slotsHere(state.settings.maxJobs))
   for (const w of waiting) {
     const p: { repo: string; provider: ProviderId; prefer?: string; review?: boolean } | undefined = w.exec
-      ? { repo: w.exec.repo, provider: w.exec.provider ?? providerFor('exec', w.exec.repo), prefer: w.exec.machine }
+      ? { repo: w.exec.repo, provider: placedFor(w.exec, 'exec', w.exec.repo), prefer: w.exec.machine }
       : w.place
     if (!p) {
       if (short || here >= state.settings.maxJobs) continue

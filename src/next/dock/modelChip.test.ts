@@ -38,6 +38,8 @@ test('the chip says Auto, the provider alone, or the provider and its model', ()
   assert.deepEqual(chipOf(view, undefined), { label: 'Auto' })
   assert.deepEqual(chipOf(view, { account: 'a1' }), { label: 'Claude Code', kind: 'claude' })
   assert.deepEqual(chipOf(view, { account: 'a1', model: 'opus' }), { label: 'Claude Code · Opus', kind: 'claude' })
+  const two = { ...view, accounts: [...view.accounts, { ...view.accounts[0], id: 'a3', label: 'home' }] }
+  assert.equal(chipOf(two, { account: 'a3', model: 'opus' }).label, 'home · Opus') // (which of the two, whole)
   assert.deepEqual(chipOf(view, { account: 'gone' }), { label: 'Auto' }) // (a choice the server no longer lists)
 })
 
@@ -71,6 +73,7 @@ test('a provider with models: its default first, the picked one marked, each row
       ['Opus', true, 'slow'],
     ],
   )
+  assert.deepEqual([s.who[0].label, s.who[0].choice, s.who[0].on], ['Reset to the app’s choice', undefined, false])
   assert.deepEqual(s.model[0].choice, { account: 'a1' })
   assert.deepEqual(s.model[2].choice, { account: 'a1', model: 'opus' })
   assert.equal(s.why, undefined)

@@ -34,6 +34,9 @@ export const ModelChoice = v.strictObject({
   model: v.optional(v.string()),
 })
 export type ModelChoiceBody = v.InferOutput<typeof ModelChoice>
+/** POST /pick: the account (and model) for one piece of work (`on`: "pr:<id>", "ticket:<id>", "plan:<id>") from now on;
+ *  none puts it back to what the app's settings choose. */
+export const PickBody = v.strictObject({ on: v.string(), model: v.optional(ModelChoice) })
 /** POST /exec/:run/steer, /exec/:run/reply, /prs/:id/reply: your words to the agent. */
 // board: said on the Board slide (shared/board.ts boardHint); never refused, whatever it holds
 export const Words = v.looseObject({ text, board: v.optional(v.unknown()), model: v.optional(ModelChoice) })

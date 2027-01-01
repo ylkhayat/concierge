@@ -15,6 +15,7 @@ import {
   routing,
   waitingOn,
   queuedWhy,
+  seats,
   windowsFor,
   bus,
   note,
@@ -120,6 +121,7 @@ export const healthView = () => ({
   traffic: githubTraffic(),
   routing: routing(),
   now: accountNow(),
+  accounts: seats(),
   // the last 7 days of agent spend, oldest first, for the sidebar meter
   spendDays: Array.from({ length: 7 }, (_, i) => {
     const day = new Date(Date.now() - (6 - i) * 86400_000).toLocaleDateString('en-CA')

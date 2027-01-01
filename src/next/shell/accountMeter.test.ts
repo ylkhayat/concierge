@@ -53,3 +53,26 @@ test('the day’s budget colours the dollars, never the bar, and an account stan
   const m = accountMeter(facts({ standingInFor: 'Work', why: 'at its limit' }), NOW)
   assert.deepEqual(m.lines[0], { id: 'stand-in', label: 'In for Work', hint: 'at its limit' })
 })
+
+test('each window says what is used and when it restarts, and your other accounts what is left of them', () => {
+  const m = accountMeter(
+    {
+      ...(facts() as object),
+      accounts: [
+        { id: 'a', label: 'Personal', kind: 'claude', usable: true },
+        { id: 'b', label: 'Work', kind: 'claude', usable: true, windows: { five: { used: 0.12, resetsAt: sec(3) } } },
+        { id: 'c', label: 'Codex', kind: 'openai', usable: false, why: 'not signed in' },
+        { id: 'd', label: 'Copilot', kind: 'copilot', usable: true },
+      ],
+    } as never,
+    NOW,
+  )
+  assert.match(m.lines[0].hint!, /^41% used, restarts .*\(in 2 h\)$/)
+  assert.match(m.lines[1].hint!, /\(in 4 days\)$/)
+  assert.deepEqual(
+    m.others.map((o) => o.label),
+    ['Work', 'Codex', 'Copilot'], // (the one in use is above, never twice)
+  )
+  assert.match(m.others[0].hint, /^12% used, restarts /)
+  assert.deepEqual([m.others[1].hint, m.others[2].hint], ['not signed in', 'ready, has no session limit'])
+})

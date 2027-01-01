@@ -81,10 +81,10 @@ test('an op becomes the verb and the ticket it is about', () => {
   assert.equal(lastOf(undefined, name), undefined)
 })
 
-test('Plans is a plan mode of the one dock: the planner is the target, the model and publishing are not lit', () => {
+test('Plans is a plan mode of the one dock: the planner is the target, its account can be picked, and publishing is not lit', () => {
   const m = MODES.plan
   assert.equal(m.label, 'Plan')
-  assert.deepEqual([...m.controls], ['to', 'hints'])
+  assert.deepEqual([...m.controls], ['to', 'model', 'hints'])
   const src = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')
   const view = src('./view.tsx'),
     list = src('./list.tsx'),

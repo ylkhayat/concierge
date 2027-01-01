@@ -3,7 +3,9 @@
 // component and the hook so it is tested as plain functions (modelPick.test.ts).
 //
 // Auto (no choice) is the default and the only thing Basic ever uses: Concierge picks the account and the model from
-// Settings. A choice is for the one message it is sent with.
+// Settings. A choice on a pull request, a ticket or a plan is that work's, kept by the server until it is Auto again
+// (server/ownPick.ts); anywhere else (the assistant, a plan not made yet) it is kept here and goes with the message.
+import { nearest, pct, seatSays, type Windows } from '../../accountWords.ts'
 
 export type Kind = 'claude' | 'openai' | 'llama' | 'copilot' | 'gemini' | 'opencode'
 export type ModelsView = {
@@ -20,6 +22,8 @@ export type ModelsView = {
     why?: string
     takesModel: boolean
     default?: string
+    windows?: Windows
+    until?: number
     models: { id: string; label: string; tier?: string; name: string }[]
   }[]
 }
@@ -44,11 +48,9 @@ export const choiceOf = (v: string): ModelChoice => {
   return model ? { account, model } : { account }
 }
 
-/** "Claude Code · Sonnet" as "Sonnet via Claude Code": what Auto would pick, in a line. */
-export const viaOf = (name: string) => {
-  const [tool, model] = name.split(' · ')
-  return model ? `${model} via ${tool}` : tool
-}
+/** An account in a word: its tool, or its own name where that tool has several. */
+export const nameOf = (v: ModelsView, a: ModelsView['accounts'][number]) =>
+  v.accounts.some((x) => x.kind === a.kind && x.id !== a.id) ? a.label : a.tool
 
 export type Row = {
   value: string
@@ -60,21 +62,23 @@ export type Row = {
 }
 
 /**
- * The first dropdown, who answers: Auto with what it would pick now beside it, then each account by its tool (its name
- * too when a tool has several). One that can't take this work now (signed out, at its limit, not on a machine this
+ * The first dropdown, who answers: Auto with what it would pick now beside it, then each account by name, with what is
+ * used of it and when that restarts. One that can't take this work now (signed out, at its limit, not on a machine this
  * repository runs on, that machine off) is listed off, saying why: the list is what exists, the state is what is true now.
  */
 export function providersOf(v: ModelsView | undefined): Row[] {
-  const auto: Row = { value: AUTO, label: 'Auto', hint: v && viaOf(v.auto.label) }
-  if (!v) return [auto]
-  const several = (k: Kind) => v.accounts.filter((a) => a.kind === k).length > 1
+  if (!v) return [{ value: AUTO, label: 'Auto' }]
+  const lead = v.accounts.find((a) => a.id === v.auto.account),
+    model = v.auto.label.split(' · ')[1]
+  const hint = lead ? [nameOf(v, lead), model].filter(Boolean).join(' · ') : v.auto.label
   return [
-    { ...auto, kind: v.auto.kind },
+    { value: AUTO, label: 'Auto', hint, kind: v.auto.kind },
     ...v.accounts.map((a): Row => ({
       value: a.id,
-      label: several(a.kind) ? `${a.tool} (${a.label})` : a.tool,
+      label: nameOf(v, a),
       kind: a.kind,
-      ...(!a.usable && { disabled: true, hint: a.why ?? "can't run now" }),
+      ...(!a.usable && { disabled: true }),
+      hint: seatSays(a),
     })),
   ]
 }
@@ -105,7 +109,29 @@ export const stillThere = (c: ModelChoice, v: ModelsView | undefined) =>
   !v ||
   v.accounts.some((a) => a.id === c.account && a.usable && (!c.model || a.models.some((m) => m.id === c.model)))
 
-// --- the choices kept for the session, by what they were made on (a PR's id, a ticket's), in memory only
+/** The account that would answer: how much is used of it, beside the chip's name ("41%"), and all there is to say of it. */
+export function seatNow(v: ModelsView | undefined, c: ModelChoice): { share?: string; says?: string } {
+  const a = v?.accounts.find((x) => x.id === (c?.account ?? v.auto.account))
+  if (!v || !a) return {}
+  const n = nearest(a.windows, Date.now())
+  return { share: n && pct(n.w.used), says: [nameOf(v, a), seatSays(a)].filter(Boolean).join(': ') }
+}
+
+/** What a choice is kept for on the server, from the key of what is open; none: it has no work of its own yet. */
+export const workKeyOf = (subject: string): string | undefined => {
+  if (subject === 'plan:new' || /^(app|design):/.test(subject)) return undefined
+  if (subject.startsWith('plan:')) return subject
+  return subject.includes('#') ? `pr:${subject}` : `ticket:${subject}`
+}
+
+/** What the pick of a piece of work is for, as the menu's heading: "Who answers on #12, #14 and AI-3". */
+export function headingOf(covers: string[] | undefined): string {
+  if (!covers?.length) return 'Who answers'
+  const shown = covers.length > 4 ? [...covers.slice(0, 3), `${covers.length - 3} more`] : covers
+  return `Who answers on ${shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : shown[0]}`
+}
+
+// --- the choices made where there is no work to keep them on, by page, in memory only
 const kept = new Map<string, ModelChoice>()
 const listeners = new Set<() => void>()
 const tell = () => listeners.forEach((f) => f())

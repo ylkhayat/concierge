@@ -1,33 +1,37 @@
-// The model a message is sent on: Auto, or one picked by hand in Advanced (src/next/work/ModelPick.tsx). One choice per
-// work item (a PR's id, a ticket's), kept in memory for the session so it is still there when you move between items;
-// never saved to the config (a remembered default would be a setting in Settings, and this is not one), and every
-// choice goes back to Auto when the level goes back to Basic.
-//
-// How the composer mounts it (the composer is another branch's; nothing here edits it):
-//
-//   const model = useModelChoice(item.id)                 // item.id: the PR's id ("owner/repo#12") or the ticket's
-//   <ModelPick model={model} work="revise" repo={pr.repo} />   // in the box's control row; renders nothing in Basic
-//   api(`/prs/${id}/reply`, { text, board, ...model.body })    // body: { model: { account, model } }, or undefined for Auto
-//
-// `body` goes in the request of /prs/:id/reply, /exec/:run/reply and /exec/tickets/:id/steer. The answer then carries
-// `model: { used, account, model, why? }`: `used: false` says the words were told to a run already working (or held
-// for a queued one) and kept that run's model. A refused choice is a 422 { error, code } and nothing started.
+// The account and model that answer: Auto, or one picked by hand in Advanced (src/next/work/ModelPick.tsx). On a pull
+// request, a ticket or a plan the pick is that work's: the server keeps it (GET and POST /pick, server/ownPick.ts), every
+// run on it takes it, whatever started the run, and Auto puts it back to what Settings choose. Where there is no such
+// work (the assistant, a plan not made yet) it is kept in memory and goes with the message: `body`, to spread in the
+// request. Never saved as the app's own choice, and Auto always in Basic.
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import type { PickView } from '../../../server/routes/models.ts'
+import { useAct } from '../../act.ts'
 import { useBasic } from '../../level.ts'
-import { bodyOf, forgetAll, keep, keptFor, subscribe, type ModelChoice } from './modelPick.ts'
+import { api } from '../../lib.ts'
+import { remember, useApi } from '../../query.ts'
+import { bodyOf, forgetAll, keep, keptFor, subscribe, workKeyOf, type ModelChoice } from './modelPick.ts'
 
 export type ModelPickState = {
   /** what is picked: an account and its model; none is Auto */
   choice: ModelChoice
   setChoice: (c: ModelChoice) => void
-  /** the field to add to the send request: `{ model }` to spread into it; undefined for Auto, and always in Basic */
+  /** the field to add to the send request: `{ model }` to spread into it; undefined for Auto, for a pick the server
+   *  keeps, and always in Basic */
   body: ReturnType<typeof bodyOf>
   /** Basic: the picker is not shown and Auto is always used */
   basic: boolean
+  /** the server keeps it for this work; `covers`: all of what it is for */
+  own?: { covers: string[]; error?: string }
 }
 
+const pathOf = (on: string) => `/pick?on=${encodeURIComponent(on)}`
+const put = (on: string, model: ModelChoice) => api('/pick', { on, ...(model && { model }) }) as Promise<PickView>
+
 export function useModelChoice(id: string): ModelPickState {
-  const basic = useBasic()
+  const basic = useBasic(),
+    on = workKeyOf(id),
+    path = on && pathOf(on)
+  const own = useApi<PickView>(path, { enabled: !basic, staleTime: 30_000 }).data
   const kept = useSyncExternalStore(
     subscribe,
     () => keptFor(id),
@@ -37,7 +41,33 @@ export function useModelChoice(id: string): ModelPickState {
   useEffect(() => {
     if (basic) forgetAll()
   }, [basic])
-  const setChoice = useCallback((c: ModelChoice) => keep(id, c), [id])
-  const choice = basic ? undefined : kept
-  return { choice, setChoice, body: bodyOf(choice, basic), basic }
+  // shown as picked at once; refused, it is what it was, and the chip says why
+  const save = useAct(async (c: ModelChoice) => {
+    if (!on || !path) return
+    remember(path, { ...own, covers: own?.covers ?? [], model: c })
+    try {
+      remember(path, await put(on, c))
+    } catch (e) {
+      remember(path, own)
+      throw e
+    }
+  })
+  const { run } = save
+  const setChoice = useCallback((c: ModelChoice) => (on ? void run(c) : keep(id, c)), [id, on, run])
+  const choice = basic ? undefined : on ? own?.model : kept
+  return {
+    choice,
+    setChoice,
+    body: on ? undefined : bodyOf(choice, basic),
+    basic,
+    ...(on && { own: { covers: own?.covers ?? [], error: save.error } }),
+  }
+}
+
+/** A pick made before its work existed (a plan being written) goes with it, before its first run starts. */
+export async function carryPick(from: string, on: string) {
+  const c = keptFor(from)
+  if (!c) return
+  keep(from, undefined)
+  await put(on, c)
 }

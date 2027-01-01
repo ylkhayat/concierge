@@ -73,6 +73,7 @@ import { skillsNote } from '../orgSkills.ts'
 import { accountOf, kindOf, PICK_FLAG, providerFor, tokensOf } from '../providers.ts'
 import { agentNameOfKind } from '../agentName.ts'
 import { takenPick } from '../modelChoice.ts'
+import { ownPick } from '../ownPick.ts'
 import { stateEpoch, transition } from '../lifecycle.ts'
 import { fleet } from '../fleet.ts'
 import { brokenCli, mayHeal, type Repaired } from '../cliRepair.ts'
@@ -172,7 +173,8 @@ export function enqueueExec(
     prs: [],
     stack: [],
   }
-  const picked = action?.said ? takenPick() : undefined // a model picked by hand for the message that started this run (modelChoice.ts)
+  // picked by hand for the message that started this run (modelChoice.ts), else for this piece of work (ownPick.ts)
+  const picked = (action?.said && takenPick()) || ownPick(`ticket:${ids[0]}`)
   if (picked) run.pick = picked
   state.execs[run.id] = run
   transition(

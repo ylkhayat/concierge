@@ -967,8 +967,30 @@ const accountNow = () => ({
   },
   ...(STATUS === 'degraded' && { standingInFor: 'Work', why: 'at its limit' }),
 })
+// the other accounts (server/run/orchestrator.ts seats): one with room, one at its limit, one signed out, one with no session limit
+const win = (five, h5, seven, h7) => ({
+  five: { used: five, resetsAt: Math.round(Date.now() / 1000) + h5 * 3600 },
+  seven: { used: seven, resetsAt: Math.round(Date.now() / 1000) + h7 * 3600 },
+})
+const seatsNow = () => [
+  { id: 'claude', label: 'Personal', kind: 'claude', usable: STATUS !== 'degraded', windows: accountNow().windows },
+  { id: 'claude-work', label: 'Work', kind: 'claude', usable: true, windows: win(0.12, 4, 0.55, 60) },
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    kind: 'openai',
+    usable: false,
+    why: 'at its limit',
+    until: Date.now() + 3 * 3600_000,
+    windows: win(1, 3, 0.7, 40),
+  },
+  { id: 'gemini', label: 'Gemini', kind: 'gemini', usable: false, why: 'not signed in with Google' },
+  { id: 'copilot', label: 'Copilot', kind: 'copilot', usable: true },
+]
+const picks = new Map() // the account picked for a piece of work (server/ownPick.ts), by its key
 const healthOf = () => ({
   now: accountNow(),
+  accounts: seatsNow(),
   spentToday: STATUS === 'degraded' ? 18.4 : 6.1,
   settings: { maxJobs: 4, dailyBudgetUsd: 20 },
   lastPollAt: new Date(Date.now() - 95e3).toISOString(),
@@ -1692,6 +1714,7 @@ const mock = http
         ev('health', {
           ...PUBLISH(),
           now: accountNow(),
+          accounts: seatsNow(),
           spentToday: 0.8,
           settings: { dailyBudgetUsd: null },
           spendDays: [6, 5, 4, 3, 2, 1, 0].map((n) => ({
@@ -2508,7 +2531,7 @@ const mock = http
     const MODELS = [
       {
         id: 'claude',
-        label: 'Claude',
+        label: 'Personal',
         kind: 'claude',
         tool: 'Claude Code',
         usable: true,
@@ -2519,6 +2542,19 @@ const mock = http
           ['opus', 'Opus', 'deepest'],
           ['sonnet', 'Sonnet', 'balanced'],
           ['haiku', 'Haiku', 'fastest'],
+        ],
+      },
+      {
+        id: 'claude-work',
+        label: 'Work',
+        kind: 'claude',
+        tool: 'Claude Code',
+        usable: true,
+        takesModel: true,
+        default: 'sonnet',
+        models: [
+          ['opus', 'Opus', 'deepest'],
+          ['sonnet', 'Sonnet', 'balanced'],
         ],
       },
       {
@@ -2556,8 +2592,26 @@ const mock = http
       },
     ].map((a) => ({
       ...a,
+      ...(({ usable, why, until, windows }) => ({ usable, why, until, windows }))(
+        seatsNow().find((s) => s.id === a.id),
+      ),
       models: a.models.map(([id, label, tier]) => ({ id, label, ...(tier && { tier }), name: `${a.tool} · ${label}` })),
     }))
+    if (p === '/pick') {
+      const view = (on) => ({
+        ...(picks.get(on) && { model: picks.get(on) }),
+        covers: on.startsWith('pr:')
+          ? [`#${on.split('#')[1]}`, 'AI-214']
+          : on.startsWith('ticket:')
+            ? [on.slice(7)]
+            : ['this plan'],
+      })
+      if (req.method !== 'POST') return json(res, view(new URL(req.url, 'http://x').searchParams.get('on') ?? ''))
+      const b = await bodyOf(req)
+      if (b.model) picks.set(b.on, b.model)
+      else picks.delete(b.on)
+      return json(res, view(b.on))
+    }
     if (p === '/models') {
       const advanced = setupMock.config.level === 'advanced'
       return json(res, {

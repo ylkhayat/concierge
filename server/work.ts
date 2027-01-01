@@ -10,9 +10,11 @@
 // A member is a key: `pr:owner/repo#12` or `ticket:AI-1418`. The Work's id is stable: when two Works become linked
 // they merge into the older one, memories together; one that comes apart keeps the memory with each part.
 import { randomUUID } from 'node:crypto'
+import type { Pick } from './modelChoice.ts'
 
 export type Said = { text: string; at: string; on: string } // your words, and the member you said them on
-export type WorkMemory = { id: string; at: string; said: Said[]; links: [string, string][] }
+/** `account`: the one you picked for this Work, in place of the app's choice (ownPick.ts) */
+export type WorkMemory = { id: string; at: string; said: Said[]; links: [string, string][]; account?: Pick }
 export type WorkStore = { works: Record<string, WorkMemory>; workOf: Record<string, string> }
 
 /** Every member linked to `start`, itself first. */
@@ -48,6 +50,7 @@ export function workFor(
   for (const o of all.slice(1)) {
     w.said = [...w.said, ...o.said].sort((a, b) => a.at.localeCompare(b.at)).slice(-200)
     w.links = [...w.links, ...o.links]
+    w.account ??= o.account
     delete s.works[o.id]
   }
   for (const m of members) s.workOf[m] = w.id
@@ -63,6 +66,7 @@ export function workFor(
       at: w.at,
       said: w.said.filter((x) => out.has(x.on)),
       links: w.links.filter(([a, b]) => out.has(a) || out.has(b)),
+      ...(w.account && { account: w.account }),
     }
     for (const k of gone) s.workOf[k] = id
     w.said = w.said.filter((x) => !out.has(x.on))

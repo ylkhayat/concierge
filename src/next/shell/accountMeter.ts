@@ -1,9 +1,12 @@
 // What the meter over You says: the account your agents run on now, how much of its session is used, and what today
-// cost. The facts are the server's (server/app/core.ts accountNow, spentToday); here they become words. Pure.
+// cost; then the other accounts, with what is left of each. The facts are the server's (server/app/core.ts accountNow,
+// seats, spentToday); here they become words. Pure.
 import type { Health } from '../../../server/app/core.ts'
+import { at, live, NEAR, nearest, pct, seatSays, until, type Window } from '../../accountWords.ts'
 import type { Tone } from '../../design/tone.ts'
 
-type Facts = Pick<Health, 'now' | 'spentToday'> & { settings: Pick<Health['settings'], 'dailyBudgetUsd'> }
+type Facts = Pick<Health, 'now' | 'spentToday'> &
+  Partial<Pick<Health, 'accounts'>> & { settings: Pick<Health['settings'], 'dailyBudgetUsd'> }
 type Line = { id: 'session' | 'week' | 'today' | 'stand-in'; label: string; hint: string }
 export type AccountMeter = {
   account: string
@@ -22,29 +25,24 @@ export type AccountMeter = {
   says: string
   /** what its menu lists */
   lines: Line[]
+  /** your other accounts: how much of each is used, or why it can't work now */
+  others: { id: string; label: string; hint: string }[]
 }
 
-const NEAR = 0.8 // from here a window is said in its warning tone
 const money = (usd: number) => `$${usd.toFixed(2)}`
 const toneOf = (share: number): Tone => (share >= 0.95 ? 'fail' : share >= NEAR ? 'wait' : 'accent')
-const pct = (used: number) => `${Math.round(used * 100)}%`
-const when = (sec: number, now: number) =>
-  new Date(sec * 1000).toLocaleString('en-GB', {
-    ...(new Date(sec * 1000).toDateString() !== new Date(now).toDateString() && { weekday: 'short' }),
-    hour: '2-digit',
-    minute: '2-digit',
-  })
 
 export function accountMeter(h: Facts, now = Date.now()): AccountMeter {
   const { now: a, spentToday, settings } = h
-  const live = (w?: { used: number; resetsAt: number }) => (w && w.resetsAt * 1000 > now ? w : undefined)
-  const five = live(a.windows?.five),
-    seven = live(a.windows?.seven)
-  const week = !!seven && seven.used >= NEAR && seven.used > (five?.used ?? 0)
-  const shown = week ? seven : five
+  const near = nearest(a.windows, now),
+    shown = near?.w,
+    week = near?.week
   const budget = settings.dailyBudgetUsd
-  const window = (w: typeof five) =>
-    w ? `${pct(w.used)}, resets ${when(w.resetsAt, now)}` : 'No report since it reset'
+  const window = (known?: Window) => {
+    const w = live(known, now),
+      ms = (w?.resetsAt ?? 0) * 1000
+    return w ? `${pct(w.used)} used, restarts ${at(ms, now)} (in ${until(ms, now)})` : 'Restarted, not used since'
+  }
   const today = `${money(spentToday)}${budget != null ? ` of ${money(budget)}` : ''}`
   const lines: Line[] = [
     ...(a.standingInFor
@@ -52,8 +50,8 @@ export function accountMeter(h: Facts, now = Date.now()): AccountMeter {
       : []),
     ...(a.windows
       ? [
-          { id: 'session' as const, label: 'Session', hint: window(five) },
-          { id: 'week' as const, label: 'Week', hint: window(seven) },
+          { id: 'session' as const, label: 'Session', hint: window(a.windows.five) },
+          { id: 'week' as const, label: 'Week', hint: window(a.windows.seven) },
         ]
       : []),
     { id: 'today', label: 'Today', hint: `${today}, at API prices` },
@@ -67,11 +65,14 @@ export function accountMeter(h: Facts, now = Date.now()): AccountMeter {
     spentTone: budget ? toneOf(spentToday / budget) : 'accent',
     says: [
       `Agents run on ${a.label}`,
-      shown && `${week ? 'week' : 'session'} ${pct(shown.used)} used, resets ${when(shown.resetsAt, now)}`,
+      shown && `${week ? 'week' : 'session'} ${pct(shown.used)} used, restarts ${at(shown.resetsAt * 1000, now)}`,
       `${today} today`,
     ]
       .filter(Boolean)
       .join(' · '),
     lines,
+    others: (h.accounts ?? [])
+      .filter((x) => x.id !== a.id)
+      .map((x) => ({ id: x.id, label: x.label, hint: seatSays(x, now) ?? 'ready, has no session limit' })),
   }
 }

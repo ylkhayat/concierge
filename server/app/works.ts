@@ -15,6 +15,7 @@ import { forgetOwed, clickGrants } from '../publish.ts'
 import { extraHosts } from './align.ts'
 import { doPoll } from './core.ts'
 import { perPass } from '../onePass.ts'
+import { holdsPicks } from '../ownPick.ts'
 import { type Linked, firstLine, linksOfPr, linksOfTicket, ticketsOf } from './linked.ts'
 import { execBoard } from './ticketBoard.ts'
 
@@ -98,10 +99,10 @@ function readEdges(k: string): string[] {
   return [...(prsByTicket().get(k.slice(7)) ?? []), ...manual]
 }
 /** A member's Work (merged with any other it is now linked to) and its members, labelled. */
-export function workOfMember(key: string) {
-  const keys = component(key, workEdges)
-  const w = memoryOf(key)
-  const members = keys
+export const workOfMember = (key: string) => ({ w: memoryOf(key), members: membersOf(key) })
+/** Everything in a member's Work, labelled: read from the links alone, nothing is kept. */
+function membersOf(key: string) {
+  return component(key, workEdges)
     .map((k) => {
       if (k.startsWith('pr:')) {
         const p = state.prs[k.slice(3)]
@@ -111,8 +112,17 @@ export function workOfMember(key: string) {
       return { key: k, kind: 'ticket' as const, label: k.slice(7), title: t?.title ?? '' }
     })
     .sort((a, b) => a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label, undefined, { numeric: true }))
-  return { w, members }
 }
+// the account picked for a Work (ownPick.ts): read from what its members' memories hold, which are one only once written
+holdsPicks({
+  read: (key) =>
+    group(key)
+      .map((k) => state.works?.[state.workOf?.[k] ?? ''])
+      .filter((w) => !!w?.account)
+      .sort((a, b) => a!.at.localeCompare(b!.at))[0]?.account,
+  hold: (key) => (key.startsWith('pr:') && !state.prs[key.slice(3)] ? undefined : memoryOf(key)),
+  members: membersOf,
+})
 /** Your words on a member: kept in its Work's memory, so every run on any part of it follows them. */
 export function rememberSaid(key: string, text: string) {
   const { w } = workOfMember(key)

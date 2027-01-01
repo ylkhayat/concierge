@@ -5,14 +5,16 @@ import {
   bodyOf,
   choiceOf,
   forgetAll,
+  headingOf,
   keep,
   keptFor,
   modelsOf,
   providersOf,
+  seatNow,
   stillThere,
   subscribe,
   valueOf,
-  viaOf,
+  workKeyOf,
   type ModelsView,
 } from './modelPick.ts'
 
@@ -85,11 +87,11 @@ test('a choice goes to the dropdown value and back', () => {
     assert.deepEqual(choiceOf(valueOf(c)), c)
 })
 
-test('who answers: Auto with what it picks now, then each account by its tool, one that cannot run off with why', () => {
+test('who answers: Auto with what it picks now, then each account, one that cannot run off with why', () => {
   assert.deepEqual(
     providersOf(VIEW).map((r) => [r.value, r.label, r.hint, !!r.disabled]),
     [
-      [AUTO, 'Auto', 'Sonnet via Claude Code', false],
+      [AUTO, 'Auto', 'Claude Code · Sonnet', false],
       ['claude', 'Claude Code', undefined, false],
       ['openai', 'Codex', 'not signed in', true],
       ['copilot', 'Copilot', undefined, false],
@@ -101,8 +103,8 @@ test('who answers: Auto with what it picks now, then each account by its tool, o
   ) // before it loads: Auto alone, same button
   const two: ModelsView = { ...VIEW, accounts: [VIEW.accounts[0], { ...VIEW.accounts[0], id: 'work', label: 'Work' }] }
   assert.deepEqual(
-    providersOf(two).map((r) => r.label),
-    ['Auto', 'Claude Code (Claude)', 'Claude Code (Work)'],
+    providersOf(two).map((r) => r.label), // (two of one tool: which is which)
+    ['Auto', 'Claude', 'Work'],
   )
 })
 
@@ -122,11 +124,6 @@ test("on which model: the account's default then its models; nothing to choose w
     rows: [{ value: '', label: 'Default (auto)' }],
     fixed: true,
   })
-})
-
-test('what Auto picks reads as a line', () => {
-  assert.equal(viaOf('Claude Code · Sonnet'), 'Sonnet via Claude Code')
-  assert.equal(viaOf('Copilot'), 'Copilot')
 })
 
 test('a kept choice that is no longer offered is gone', () => {
@@ -154,4 +151,39 @@ test('choices are kept per work item for the session, tell who listens, and Basi
   off()
   keep('acme/app#1', undefined)
   assert.equal(told, 3)
+})
+
+test('each account says what is used of it and when it restarts; the chip has the one that would answer', () => {
+  const resetsAt = Math.round(Date.now() / 1000) + 3600
+  const v: ModelsView = {
+    ...VIEW,
+    accounts: VIEW.accounts.map((a) =>
+      a.id === 'copilot' ? a : { ...a, windows: { five: { used: a.id === 'claude' ? 0.41 : 0.1, resetsAt } } },
+    ),
+  }
+  const [auto, claude, openai] = providersOf(v)
+  assert.equal(auto.hint, 'Claude Code · Sonnet')
+  assert.match(claude.hint!, /^41% used, restarts \d\d:\d\d$/)
+  assert.equal(openai.hint, 'not signed in') // (why it can't, before what is left of it)
+  assert.equal(seatNow(v, undefined).share, '41%')
+  assert.match(seatNow(v, undefined).says!, /^Claude Code: 41% used, restarts /)
+  assert.deepEqual(seatNow(v, { account: 'copilot' }), { share: undefined, says: 'Copilot' })
+})
+
+test('a pick is kept for the work that is open; where there is none yet it goes with the message', () => {
+  assert.deepEqual(['acme/app#42', 'AI-3', 'plan:p1', 'plan:new', 'app:inbox', 'design:acme/app'].map(workKeyOf), [
+    'pr:acme/app#42',
+    'ticket:AI-3',
+    'plan:p1',
+    undefined,
+    undefined,
+    undefined,
+  ])
+})
+
+test('the menu names all the pick is for', () => {
+  assert.equal(headingOf([]), 'Who answers')
+  assert.equal(headingOf(['AI-3']), 'Who answers on AI-3')
+  assert.equal(headingOf(['AI-3', '#12', '#14']), 'Who answers on AI-3, #12 and #14')
+  assert.equal(headingOf(['#1', '#2', '#3', '#4', '#5']), 'Who answers on #1, #2, #3 and 2 more')
 })

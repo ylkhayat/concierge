@@ -83,6 +83,7 @@ test('a Work that comes apart: the parts no longer linked get a Work of their ow
   const w = workFor(s, ['pr:o/desk#2108', 'ticket:DA-1515', 'pr:o/globex#5201'])
   remember(w, 'pr:o/globex#5201', 'push it')
   remember(w, 'pr:o/desk#2108', 'keep the log line')
+  w.account = { account: 'work', model: 'opus' }
   // the link to #5201 is gone: #2108 and DA-1515 are read on their own
   const a = workFor(s, ['pr:o/desk#2108', 'ticket:DA-1515'])
   assert.equal(a.id, w.id)
@@ -102,6 +103,10 @@ test('a Work that comes apart: the parts no longer linked get a Work of their ow
     b.said.map((x) => x.text),
     ['push it'],
   )
+  // the account picked for it is still each part's, and it is again once they are linked back
+  assert.deepEqual([a.account, b.account], [w.account, w.account])
+  delete a.account
+  assert.deepEqual(workFor(s, ['pr:o/desk#2108', 'pr:o/globex#5201']).account, { account: 'work', model: 'opus' })
 })
 
 test('members in order: the ticket, the ADRs, then the builds from the bottom of the stack up, however they are given', () => {

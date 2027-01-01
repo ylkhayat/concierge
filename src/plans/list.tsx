@@ -26,6 +26,7 @@ import { useDraft } from '../draft.ts'
 import { useRegisterDock } from '../next/dock/register.ts'
 import { MODES } from '../next/work/chatModes.ts'
 import { Pick } from '../ui/Pick.tsx'
+import { carryPick } from '../next/work/useModelChoice.ts'
 import { NEW_PLAN, planKey } from './dock.ts'
 import { fmt, type LinearProject, type Org, type Toast } from './shared.tsx'
 
@@ -73,9 +74,15 @@ export function NewPlan({
   const linked = useAct((id: string, project: string) => api(`/plans/${id}/project`, { project }) as Promise<Plan>, {
     onError: gather('It is not linked to the project'),
   })
-  const hello = useAct((id: string, text: string) => api(`/plans/${id}/say`, { text }) as Promise<Plan>, {
-    onError: gather('The planner did not start'),
-  })
+  const hello = useAct(
+    async (id: string, text: string) => {
+      await carryPick(planKey(NEW_PLAN), planKey(id))
+      return api(`/plans/${id}/say`, { text }) as Promise<Plan>
+    },
+    {
+      onError: gather('The planner did not start'),
+    },
+  )
   const go = useAct(async (key: string, body: object, link: string | undefined, first: string) => {
     setWhich(key)
     failed.current = []

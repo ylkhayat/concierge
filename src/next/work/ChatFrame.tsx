@@ -27,7 +27,9 @@ import { useModelChoice, type ModelPickState } from './useModelChoice.ts'
  *  whatever this holds in the toolbar's left cluster, after where the words go, in Advanced only. Null (Basic, or not built yet): the control is not drawn and the row keeps its shape. */
 const MODEL_SLOT: ReactNode = <PickHere />
 // what the page's item is, for the dropdown: Auto names the account its work goes to ('owner/repo#12' is a PR, else a ticket)
-const Picked = createContext<{ model: ModelPickState; work: 'revise' | 'exec'; repo?: string } | undefined>(undefined)
+const Picked = createContext<{ model: ModelPickState; work: 'review' | 'revise' | 'exec'; repo?: string } | undefined>(
+  undefined,
+)
 function PickHere() {
   const p = useContext(Picked)
   return p && <ModelPick model={p.model} work={p.work} repo={p.repo} />
@@ -61,7 +63,8 @@ export function ChatFrame({
   const ticketRepo = useLists((_, exec) => (ticket ? exec?.tickets.find((t) => t.id === subject)?.repo : undefined))
   const picked = {
     model,
-    work: pr ? ('revise' as const) : ('exec' as const),
+    // (a planner's work is a reader's: its account is the one reviews go to)
+    work: pr ? ('revise' as const) : isPlanKey(subject) ? ('review' as const) : ('exec' as const),
     repo: pr ? subject.split('#')[0] : (ticketRepo ?? undefined),
   }
   // nothing can be sent now: the page's own word on its machines (held), else the server's on machines and accounts

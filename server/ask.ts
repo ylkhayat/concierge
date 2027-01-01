@@ -15,7 +15,15 @@ import { freemem, tmpdir } from 'node:os'
 import { reach, type Purpose } from './launch.ts'
 import { isTimeout } from './errors.ts'
 import { LIMIT_MS, LONG_MS } from './launches.ts'
-import { kindOf, providerFor, spawnAgent, tokensOf, type AgentProcess, type ProviderId } from './providers.ts'
+import {
+  kindOf,
+  PICK_FLAG,
+  providerFor,
+  spawnAgent,
+  tokensOf,
+  type AgentProcess,
+  type ProviderId,
+} from './providers.ts'
 import { addSpend, overBudget } from './store.ts'
 import { onText } from './chunks.ts'
 import { spawnOn } from './codeRead.ts'
@@ -34,6 +42,7 @@ export type Question = {
   budget?: number // most it may spend (0.2)
   model?: string // haiku
   provider?: ProviderId // who answers (the account that takes small work)
+  picked?: string // the model you picked for this work, in place of `model` (ownPick.ts)
   purpose?: Extract<Purpose, 'small' | 'assistant' | 'conductor' | 'challenge'> // what it is for (the context it starts with is measured by purpose, launch.ts); small
   bare?: boolean // no tools at all (so for haiku); a larger model writing a long answer keeps its reading tools
   onPartial?: (json: string) => void // the answer as it is written, and where the time goes; never cached or shared
@@ -192,6 +201,7 @@ const flagsOf = (q: Full) => [
   '--no-session-persistence',
   '--model',
   q.model,
+  ...(q.picked ? [PICK_FLAG, q.picked] : []),
   '--max-budget-usd',
   String(q.budget),
   '--system-prompt',

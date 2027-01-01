@@ -30,6 +30,7 @@ import { MODES } from '../next/work/chatModes.ts'
 import { useMine } from '../mine.ts'
 import { refresh, remember, useApi } from '../query.ts'
 import { Pick, PickPill } from '../ui/Pick.tsx'
+import { carryPick } from '../next/work/useModelChoice.ts'
 import { NEW_PLAN, planKey } from './dock.ts'
 import type { Org, Summary, Toast } from './shared.tsx'
 
@@ -96,9 +97,15 @@ export function NewIdea({ onMade, toast }: { onMade: (id: string) => void; toast
   const basic = useBasic()
   const fail = (e: Error) => toast(e.message, 'error')
   const make = useAct((body: object) => api('/plans', body) as Promise<Plan>, { onError: fail })
-  const hello = useAct((id: string, text: string) => api(`/plans/${id}/say`, { text }) as Promise<Plan>, {
-    onError: (e) => toast(`The idea is kept, but the agent did not start: ${e.message}`, 'error'),
-  })
+  const hello = useAct(
+    async (id: string, text: string) => {
+      await carryPick(planKey(NEW_PLAN), planKey(id))
+      return api(`/plans/${id}/say`, { text }) as Promise<Plan>
+    },
+    {
+      onError: (e) => toast(`The idea is kept, but the agent did not start: ${e.message}`, 'error'),
+    },
+  )
   // the words are the brief; the idea is made in the chosen context and the agent answers. A failure throws: the words go back in the box
   const makeFrom = async (text: string) => {
     const first = text

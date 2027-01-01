@@ -63,6 +63,7 @@ export type Plan = {
   creating?: boolean
   error?: string
   sessionId?: string
+  sessionOn?: string // the account that conversation is on
   costUsd: number
   at: string
   ties?: import('./planTies.ts').Tie[] // the other plans this one feeds, needs, runs beside or replaces (planTies.ts)
@@ -114,6 +115,7 @@ export type Plan = {
   vision?: string // a new vision the agent proposes (only for a project you lead), for you to apply
   // what the agent needs from you, each with options and its pick (answered with a click), and what you could do next:
   // both from its last reply
+  account?: import('./modelChoice.ts').Pick // the one you picked for this plan, in place of the app's choice (ownPick.ts)
   asks?: { q: string; options: string[]; pick?: number }[]
   suggest?: string[]
   gaps?: Gap[]

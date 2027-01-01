@@ -29,7 +29,7 @@ writeFileSync(
 const fs = require('node:fs'), dir = process.env.STAND_IN, args = process.argv.slice(2), out = (m) => console.log(JSON.stringify(m))
 if (args.includes('--version')) { console.log('0.0.0'); process.exit(0) }
 const isChallenge = args.includes('--json-schema')
-fs.appendFileSync(dir + '/runs', JSON.stringify({ kind: isChallenge ? 'challenge' : 'planner', args, wait: process.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS }) + '\\n')
+fs.appendFileSync(dir + '/runs', JSON.stringify({ kind: isChallenge ? 'challenge' : 'planner', args, home: process.env.CLAUDE_CONFIG_DIR, wait: process.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS }) + '\\n')
 if (isChallenge) {
   const c = JSON.parse(fs.readFileSync(dir + '/challenge', 'utf8'))
   if (c === 'hang') setInterval(() => {}, 1000)
@@ -51,7 +51,7 @@ process.env.PATH = `${join(tmp, 'bin')}:${process.env.PATH}`
 const { challengeDue, challengeNote, tookChange } = await import('./planChallenge.ts')
 const P = await import('./plans.ts')
 const { config, state, db, spentToday } = await import('./store.ts')
-type Run = { kind: string; args: string[]; wait?: string }
+type Run = { kind: string; args: string[]; home?: string; wait?: string }
 const runs = (kind: string): Run[] => {
   try {
     return readFileSync(join(tmp, 'runs'), 'utf8')
@@ -361,6 +361,30 @@ test('the update keeps what you were asked when its session is gone, and its cos
   assert.equal(q.challenge?.state, 'skipped')
   assert.equal(runs('challenge').length, 0)
   config.repos = {}
+})
+
+test('the account picked for a plan runs its planner and its challenge, in a new conversation told what was said', async () => {
+  const { setOwnPick } = await import('./ownPick.ts')
+  const home = join(tmp, 'second')
+  config.level = 'advanced'
+  config.accounts = [{ id: 'second', label: 'Second', kind: 'claude', home }]
+  says(conclusion('start'), 'Hello.', `The plan.\n${PITCH}\n${TICKET}`, 'Noted.')
+  const p = make()
+  await P.talk(p.id, 'Only admins may pause.')
+  await until('the first turn', () => !p.busy && p.sessionId)
+  const before = p.sessionId
+  setOwnPick(`plan:${p.id}`, { account: 'second', model: 'haiku' })
+  await P.talk(p.id, 'Break this down.')
+  await until('the challenge', () => p.challenge?.state === 'done' && !p.busy)
+  const [one, two] = runs('planner'),
+    [challenge] = runs('challenge'),
+    model = (r: Run) => r.args[r.args.indexOf('--model') + 1]
+  assert.deepEqual([one.home === home, two.home === home, challenge.home === home], [false, true, true])
+  assert.deepEqual([model(two), model(challenge)], ['haiku', 'haiku'])
+  assert.ok(two.args.includes('--session-id') && p.sessionId !== before)
+  assert.match(two.args.join('\n'), /Them: Only admins may pause\./)
+  config.accounts = undefined
+  config.level = 'basic'
 })
 
 test('a turn that can not start leaves the plan free', async () => {

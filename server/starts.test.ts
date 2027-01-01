@@ -243,3 +243,34 @@ test('a run sent to a machine that turns out full is placed again at once, here:
   machines.clear()
   win.close()
 })
+
+test('an account and model picked for the work is what its runs start on, whoever starts them; reset, the app’s', async () => {
+  const { holdsPicks, setOwnPick } = await import('./ownPick.ts')
+  const held: { account?: { account: string; model?: string } } = {} // (its Work: works.test.ts)
+  holdsPicks({ read: () => held.account, hold: () => held, members: (key) => [{ key, label: key }] })
+  config.level = 'advanced'
+  const id = `bench/repo#${n + 1}`
+  const started = reply('implement the retry with backoff in the worker') // (makes the PR, and waits for the one before)
+  const first = await started
+  assert.equal(first.agents[0].model, 'opus')
+  const on = `pr:${id}`
+  setOwnPick(on, { account: 'claude', model: 'haiku' })
+  const again = async () => {
+    const t0 = Date.now()
+    await until(() => runner.running() === 0)
+    runner.enqueue(first.pr, 'revise') // (no words of yours: Concierge's own next step)
+    await until(() => lines().some((l) => l.t >= t0 && !l.small && l.for === id && l.what === 'start'))
+    await until(() => first.pr.job!.state === 'done' || first.pr.job!.state === 'failed')
+    await until(() => runner.running() === 0)
+    return lines().find((l) => l.t >= t0 && !l.small && l.for === id && l.what === 'start')!.model
+  }
+  assert.equal(await again(), 'haiku')
+  // what waits to start follows a change of mind
+  const job = first.pr.job!
+  Object.assign(job, { state: 'queued', pick: { account: 'claude', model: 'haiku' } })
+  setOwnPick(on, undefined)
+  assert.equal(job.pick, undefined)
+  job.state = 'done'
+  assert.equal(await again(), 'opus')
+  config.level = 'basic'
+})

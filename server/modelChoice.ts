@@ -1,9 +1,9 @@
 // The model of one run, picked by hand in the chat box (Advanced) instead of Auto. Auto is what Settings says: the
 // account routing (providers.ts providerFor: the account picked for the work, a repository's pin, the fallback order)
 // and the model that account runs for it (tierModel for Claude Code, modelOf for the others). A pick overrides that for
-// ONE run and is never written to the config: it rides on the run it started (`pick` on a job or an ExecRun), is
-// carried to the process as one flag (providers.ts PICK_FLAG, so a worker on another machine starts it the same way),
-// and is gone with the run.
+// one piece of work (ownPick.ts) or, where there is none, for one message, and is never written to the config: it rides
+// on each run (`pick` on a job or an ExecRun) and is carried to the process as one flag (providers.ts PICK_FLAG, so a
+// worker on another machine starts it the same way).
 //
 // This file is the one place that decides what a pick means: `resolve` (pure) turns Auto and a choice into the account
 // and model a run will use, or refuses it in words; `modelsView` is what the picker lists (GET /models); `picked` and
@@ -11,6 +11,7 @@
 // enqueueExec) without threading a parameter through every function between.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Kind, ProviderId } from './providers.ts'
+import type { Usage } from './usage.ts'
 
 /** What the page sends with a message: absent is Auto. account: one of the accounts; provider: any account of that kind
  *  (the one Auto uses if it is of that kind, else the first that can run); model: one of that account's models. */
@@ -30,6 +31,9 @@ export type AccountView = {
   models: Option[]
   /** what the account runs for this work when not picked by hand (what Auto would use there) */
   default?: string
+  /** how much of its session and week is used, and when they start over; `until`: when it can take work again */
+  windows?: Partial<Record<'five' | 'seven', Usage['five']>>
+  until?: number
 }
 export type Auto = { account: ProviderId; model?: string }
 export type Refused = {
@@ -129,6 +133,8 @@ export type ModelsView = {
     why?: string
     takesModel: boolean
     default?: string
+    windows?: AccountView['windows']
+    until?: number
     models: (Option & { name: string })[]
   }[]
 }
@@ -156,6 +162,8 @@ export function modelsView(advanced: boolean, auto: Auto, accounts: AccountView[
           ...(x.why && { why: x.why }),
           takesModel: takesModel(x),
           ...(x.default && { default: x.default }),
+          ...(x.windows && { windows: x.windows }),
+          ...(x.until && { until: x.until }),
           models: x.models.map((m) => ({
             ...m,
             name: `${TOOL[x.kind]}${several(x.kind) ? ` (${x.label})` : ''} · ${m.label}`,

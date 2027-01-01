@@ -116,11 +116,11 @@ test('a link to a pane (?pane=stack, ?tpane=ticket, an old ?tab=) opens that pan
   assert.match(read('./TicketPage.tsx'), /param\('tpane'\) \?\? param\('tab'\)/)
 })
 
-test('the plan mode: its words go to the planner, in the stack tint, with the model and publishing unlit', () => {
+test('the plan mode: its words go to the planner, in the stack tint, on an account you can pick, with publishing unlit', () => {
   const m = MODES.plan
   assert.equal(m.tint, 'stack')
   assert.ok(m.controls.includes('to') && m.controls.includes('hints'))
   assert.match(offOf(m), /publish/)
-  assert.match(offOf(m), /model/)
+  assert.doesNotMatch(offOf(m), /model/)
   assert.equal(modeOf('plan').id, 'plan') // (a page may name it as a slide)
 })

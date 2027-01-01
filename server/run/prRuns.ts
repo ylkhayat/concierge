@@ -1079,24 +1079,29 @@ type Queued = Parameters<typeof fresh>[0] & { pick?: Pick; publish?: boolean; un
  * session and its whole command again: a ticket shipped twice, a Post sent twice.
  */
 const stays = (t: Queued) => !!(t.unread && t.blockAsked)
+/** Whether the account picked by hand can take this run: it can work now, and it is signed in where the repository may run. */
+const canTake = (pick: Pick, repo?: string) => available(pick.account) && !(repo && whyNowhere(repo, pick.account))
 /**
  * The account a run goes to at its start (settle): its own for one that stays, else the one picked by hand for it while
  * that can run, else the order's.
  */
 const takes = (t: Queued, work: Work, repo?: string) =>
-  stays(t) ? (t.provider ?? 'claude') : t.pick && available(t.pick.account) ? t.pick.account : providerFor(work, repo)
+  stays(t) ? (t.provider ?? 'claude') : t.pick && canTake(t.pick, repo) ? t.pick.account : providerFor(work, repo)
+/** The account a queued run is placed for: the machine it goes to must have that one signed in. */
+export const placedFor = (t: Queued, work: Work, repo?: string): ProviderId =>
+  t.pick ? takes(t, work, repo) : (t.provider ?? providerFor(work, repo))
 /**
- * Every run goes to the account the order picks now (providerFor), a reply as much as fresh work: the order you set is
- * the one that is used. May it start now: that account can take work, and may take this run as publishing stands. One
+ * Every run goes to the account the order picks now (providerFor), or the one you picked for it, a reply as much as
+ * fresh work: the order you set is the one that is used. May it start now: that account can take work, and may take this run as publishing stands. One
  * that may not stays queued and says why (waitingOn): started, it was refused with its state already `running`, and
  * showed as working for ever with nothing behind it.
  */
 export const canRun = (t: Queued, work: Work, repo?: string) =>
-  available(stays(t) ? takes(t, work, repo) : providerFor(work, repo)) && !offHolds(takes(t, work, repo), ownRight(t))
+  available(takes(t, work, repo)) && !offHolds(takes(t, work, repo), ownRight(t))
 /** What queued work waits for, when it can't start: the account the order picks, why, and until when. */
 export function waitingOn(t: Queued, work: Work, repo?: string) {
   // several machines: none that may have the repository can take it (machines.ts whyNowhere)
-  const acct = t.provider ?? providerFor(work, repo)
+  const acct = placedFor(t, work, repo)
   const nowhere = repo ? whyNowhere(repo, acct) : undefined
   if (nowhere) return { label: 'Machines', why: nowhere, until: undefined, signIn: signInFor(repo!, acct) }
   if (canRun(t, work, repo)) {
@@ -1125,7 +1130,7 @@ export function settle(t: Queued, work: Work, key: string, handoff?: (prev: Prov
   const prev = t.provider ?? 'claude'
   // picked by hand for this run (modelChoice.ts): that account, whatever the order says; one that can't run by now
   // (it was fine when you sent it) drops the pick and the order decides, as for any run
-  if (t.pick && !available(t.pick.account)) {
+  if (t.pick && !canTake(t.pick, repo)) {
     note(key, {
       at: new Date().toISOString(),
       kind: 'event',

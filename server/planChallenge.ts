@@ -170,7 +170,7 @@ export const BUDGET_USD = 3
 export const runChallenge = (
   p: Plan,
   prompt: string,
-  o: { provider: ProviderId; cwd?: string; on?: string; signal: AbortSignal },
+  o: { provider: ProviderId; picked?: string; cwd?: string; on?: string; signal: AbortSignal },
 ) =>
   ask<Conclusion>({
     prompt,

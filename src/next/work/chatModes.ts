@@ -124,15 +124,15 @@ export const MODES: Record<ModeId, Mode> = {
     placeholder: 'Ask about the turns…',
     controls: ['to', 'ask', 'model', 'hints'],
   },
-  // a plan (Plans, src/plans/view.tsx) and a new plan: words go to the planner, which drafts changes on the plan. Where they go is
-  // said (not chosen), no model switcher yet (the planner's route takes none), and no publishing: the plan is applied from its page
+  // a plan (Plans, src/plans/view.tsx) and a new plan: words go to the planner, which changes the plan. Where they go is said
+  // (not chosen), and no publishing: the plan is sent from its page
   plan: {
     id: 'plan',
     label: 'Plan',
     icon: Waypoints,
     tint: 'stack',
     placeholder: 'Tell the planner…',
-    controls: ['to', 'hints'],
+    controls: ['to', 'model', 'hints'],
   },
   // Design (src/next/design/dock.ts): words go to the designer (what the screens or the tokens should show, or a change that comes back
   // as a PR). Where they go is said, no model switcher (the design routes take none), no publishing: a PR is made from the page

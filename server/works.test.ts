@@ -5,8 +5,9 @@ import { beforeEach, test } from 'node:test'
 import type { Pr } from './store.ts'
 
 const { server } = await import('./app/align.ts')
-const { state } = await import('./store.ts')
+const { config, state } = await import('./store.ts')
 const { rememberSaid, workOfMember } = await import('./app/works.ts')
+const { ownPick, pickedFor, setOwnPick } = await import('./ownPick.ts')
 const { execBoard } = await import('./app/ticketBoard.ts')
 server.close()
 
@@ -69,4 +70,24 @@ test('a closed PR that names two tickets does not make them one, nor does one li
   assert.notEqual(now[0], now[1])
   assert.deepEqual(ids(), now)
   assert.equal(Object.keys(state.works!).length, 3)
+})
+
+test('an account picked on a ticket is its pull requests’ too, and no other work’s; reading it writes nothing', () => {
+  config.level = 'advanced'
+  pr(1, { title: 'AB-1 first half' })
+  pr(2, { title: 'AB-1 second half' })
+  pr(3)
+  assert.equal(ownPick('pr:o/r#1'), undefined)
+  assert.deepEqual([state.works, state.workOf], [{}, {}])
+  const pick = { account: 'claude', model: 'opus' }
+  setOwnPick('ticket:AB-1', pick)
+  assert.deepEqual(['pr:o/r#1', 'pr:o/r#2', 'ticket:AB-1', 'pr:o/r#3'].map(ownPick), [pick, pick, pick, undefined])
+  assert.deepEqual(
+    pickedFor('pr:o/r#2').map((m) => m.label),
+    ['#1', '#2', 'AB-1'],
+  )
+  setOwnPick('pr:o/r#2', undefined)
+  assert.equal(ownPick('ticket:AB-1'), undefined)
+  assert.throws(() => setOwnPick('pr:o/r#404', pick), /no such work/)
+  config.level = 'basic'
 })

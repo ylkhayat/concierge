@@ -15,6 +15,9 @@ toward it.
 - **Any machine, same result.** A run may run on any machine of the fleet; nothing may depend on which. What a run
   leaves in a machine's clone (its fix marks) is collected into the fix ledger when it ends, on that machine. Never pin work
   to a machine to make it work.
+- **An account picked for a piece of work is that work's** (a ticket with its pull requests, or a plan; `server/ownPick.ts`): every
+  run on it takes it, whoever starts the run, until it is reset to the app's choice. One that can't run when a run starts
+  leaves that run to the app's choice and stays. Reading a pick writes nothing.
 - **The router asks what the work needs.** One place decides where work goes (`server/machines.ts`): from the repository,
   the account and your settings, and whether it reads code. A ticket's and a pull request's run always does (`place`). A
   plan's step does when its feature says `code: true` (`server/features.ts`: the first reading, the challenge) or its
