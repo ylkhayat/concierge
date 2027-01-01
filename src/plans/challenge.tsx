@@ -45,7 +45,9 @@ export function ChallengeCard({ p, say }: { p: Plan; say: (t: string) => unknown
         {c.state === 'running' ? <Spinner size="xs" /> : <ShieldQuestion aria-hidden className="size-4 shrink-0" />}
         <span className="min-w-0 flex-1">
           {c.state === 'running'
-            ? 'Independent reviewers are challenging this pitch. Tickets wait for their conclusion.'
+            ? c.asked
+              ? 'Independent reviewers are challenging this plan.'
+              : 'Independent reviewers are challenging this pitch. Tickets wait for their conclusion.'
             : `This pitch was not challenged${c.error ? `: ${c.error}` : '.'}`}
         </span>
         {c.state === 'running' && <SkipChallenge id={p.id} />}

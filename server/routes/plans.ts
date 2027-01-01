@@ -39,6 +39,7 @@ import {
   repoOf,
   talk as talkPlan,
   chooseDirection,
+  challengeNow,
   skipChallenge,
   publishPrd,
   undoRedo as undoRedoPlan,
@@ -339,7 +340,14 @@ export function plansRoutes(app: App) {
       return planErr(c, e)
     }
   })
-  // the challenge of its pitch, under way, ended by you (planChallenge.ts)
+  // a challenge you ask for, and one under way ended by you (planChallenge.ts)
+  app.post('/plans/:id/challenge', async (c) => {
+    try {
+      return c.json(withHistory(await challengeNow(c.req.param('id'))))
+    } catch (e) {
+      return planErr(c, e)
+    }
+  })
   app.post('/plans/:id/challenge/skip', (c) => {
     try {
       return c.json(withHistory(skipChallenge(c.req.param('id'))))

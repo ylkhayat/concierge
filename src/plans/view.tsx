@@ -191,6 +191,7 @@ export function PlanView({
   const back = useAct((undo: boolean) => api(`${path}/${undo ? 'undo' : 'redo'}`, {}) as Promise<Plan>, {
     apply: (r) => remember(path, r),
   })
+  const challenge = useAct(() => api(`${path}/challenge`, {}) as Promise<Plan>, { apply: (r) => remember(path, r) })
   const syncProject = useAct(() => api(`${path}/sync`, {}) as Promise<Plan>, { apply: (r) => remember(path, r) })
   const addToProject = useAct(() => api(`${path}/github-project`, {}) as Promise<Plan>, {
     apply: (r) => remember(path, r),
@@ -690,6 +691,17 @@ export function PlanView({
             hint: 'What product and engineering agreed',
             onSelect: () => setPrdOn(!prdOn),
           },
+          ...(p.kind === 'initiative'
+            ? []
+            : [
+                {
+                  id: 'challenge',
+                  label: p.challenge?.conclusion ? 'Challenge this plan again' : 'Challenge this plan',
+                  hint: 'Reviewers, $3 at most',
+                  disabled: p.busy || p.creating || challenge.pending || p.challenge?.state === 'running',
+                  onSelect: () => void challenge.elsewhere(toast)(),
+                },
+              ]),
           {
             id: 'rules',
             label: 'How this plan is made',

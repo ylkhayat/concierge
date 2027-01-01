@@ -26,6 +26,8 @@ export type Challenge = {
   error?: string // why it failed, as it is shown
   settled?: boolean // a "rethink" you answered: which way is in your words
   told?: boolean // the planner has it
+  asked?: true // you asked for it, on a plan under way: nothing waits for it, and nothing drafted or made is undone
+  before?: Challenge // what was there when you asked, back if this one comes to nothing
 }
 
 /** A project that starts here: not an idea or an initiative, nothing of it in the tracker, no ticket drafted. */
@@ -44,7 +46,7 @@ export const waitsOnWay = (c?: Challenge) => c?.conclusion?.verdict === 'rethink
 
 /** Why a ticket the planner drafts does not go in because of the challenge (none: it may). */
 export function heldByChallenge(p: Pick<Plan, 'nodes' | 'challenge'>, o: Op, due: boolean): string | undefined {
-  if (!addsTicket(p, o)) return undefined
+  if (p.challenge?.asked || !addsTicket(p, o)) return undefined
   const no = `add ${(o as { id: string }).id}: no ticket`
   if (due)
     return `${no} before the pitch is challenged. Write the pitch (op prd): Concierge starts it when you are done`
@@ -63,15 +65,18 @@ export const VERDICT_WORDS: Record<Verdict, string> = {
 export function challengeNote(c: Challenge | undefined, due: boolean): string {
   if (due)
     return 'This new project is challenged once before its first ticket, by reviewers Concierge starts. When you know enough (and a direction is chosen, where there is code), write the pitch with op prd: the problem, who has it, the outcome, the rough scope and the time it may take; put the goal and its epics on the map. Add no ticket yet, also where tickets are asked for above: the challenge starts when your reply ends, and its conclusion comes to you.'
-  if (!c || c.told) return ''
+  if (!c || c.told || (c.asked && !c.conclusion)) return ''
   if (c.state === 'running')
     return 'The pitch is being challenged now. Add no ticket until its conclusion comes to you.'
   const k = c.conclusion
   if (!k) return 'The pitch was not challenged. Go on without it.'
-  return `The pitch was challenged. Conclusion: ${VERDICT_WORDS[k.verdict]}. ${k.why}${list('To change', k.changes)}${list('Set aside', k.aside)}${list('Nobody could check', k.open)}${k.riskiest ? `\nThe riskiest assumption: ${k.riskiest}` : ''}
-Put this into the pitch (op prd) and the map; what is still open goes in your tbd op, and the first ticket tests the riskiest assumption.${
+  const way = c.asked
+    ? 'This plan is under way. Draft what should change in the pitch (op prd) and in the work not started yet, and say why in your reply. Leave what is started or done, and what the conclusion does not touch, as it is. What is still open goes in your tbd op.'
+    : 'Put this into the pitch (op prd) and the map; what is still open goes in your tbd op, and the first ticket tests the riskiest assumption.'
+  return `The ${c.asked ? 'plan' : 'pitch'} was challenged. Conclusion: ${VERDICT_WORDS[k.verdict]}. ${k.why}${list('To change', k.changes)}${list('Set aside', k.aside)}${list('Nobody could check', k.open)}${k.riskiest ? `\nThe riskiest assumption: ${k.riskiest}` : ''}
+${way}${
     k.verdict === 'rethink'
-      ? ' The product manager answers the "rethink" in their message: when they want another pitch, settle it with them and write it before any ticket.'
+      ? ' The product manager answers the "rethink" in their message: when they want another pitch, settle it with them before you draft anything else.'
       : ''
   }`
 }
@@ -97,6 +102,8 @@ const SCHEMA = {
   required: ['verdict', 'why', 'changes', 'aside', 'open', 'reviewers', 'independent'],
 }
 
+const line = (n: Plan['nodes'][number]) =>
+  `- ${n.kind}${n.state ? ` (${n.state.name})` : ''}: ${n.title}${n.description ? `. ${n.description.replace(/\s+/g, ' ').slice(0, 300)}` : ''}`
 /** The plan and its evidence, as the run gets them. `pitch`: the agreement's Product part, as it stands or as drafted. */
 export function challengePrompt(p: Plan, pitch: string, skill: string, repo?: string): string {
   const said = p.messages.filter((m) => m.who === 'you' && !m.quick).slice(0, 8)
@@ -106,7 +113,10 @@ export function challengePrompt(p: Plan, pitch: string, skill: string, repo?: st
     `The project: ${p.title}`,
     `What the person asked for, in their words:\n${[p.brief, ...said.map((m) => m.text.slice(0, 800))].filter(Boolean).join('\n')}`,
     `The pitch:\n${pitch.slice(0, 12_000) || '(not written down; judge the goal and the epics)'}`,
-    `The goal and its epics:\n${p.nodes.map((n) => `- ${n.kind}: ${n.title}${n.description ? `. ${n.description.slice(0, 300)}` : ''}`).join('\n') || '(none yet)'}`,
+    `What is on the map:\n${p.nodes.map(line).join('\n').slice(0, 50_000) || '(nothing yet)'}`,
+    p.nodes.some((n) => n.state)
+      ? 'It is under way, as the states above say: judge what is left to do, and what done work already shows.'
+      : '',
     p.appetite ? `The time it may take: ${p.appetite.weeks} weeks.` : '',
     g
       ? `Where the code stands for it:\n${g.findings.map((f) => `- (${f.kind}) ${f.text} [${f.files.join(', ')}]`).join('\n')}\nThe direction chosen: ${mixWords(g) || 'none'}`

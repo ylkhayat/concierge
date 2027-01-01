@@ -61,7 +61,7 @@ export function nowOf(i: NowIn): NowLine {
             : 'Reading the plan…',
     }
   }
-  if (i.challenging) return { kind: 'challenging', text: 'Challenging the pitch' }
+  if (i.challenging) return { kind: 'challenging', text: 'Challenging this plan' }
   if (i.drafted) return { kind: 'draft', text: `Draft of ${i.drafted} change${i.drafted === 1 ? '' : 's'}` }
   return { kind: 'idle', text: 'Nothing changing' }
 }

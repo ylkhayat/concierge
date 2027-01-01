@@ -873,6 +873,7 @@ const challenged = {
     independent: true,
   },
 }
+let challengeAsked // one started from the plan's menu
 const CHALLENGES = {
   challenging: { state: 'running', at: '2026-12-20T10:00:00Z', tries: 1 },
   challenged,
@@ -3489,7 +3490,11 @@ const mock = http
       return json(res, withRun(planP1()))
     }
     // ?mock=challenging, challenged, rethink: the one challenge of its pitch (server/planChallenge.ts), under way and done
-    const challenge = CHALLENGES[/[?&]mock=(\w+)/.exec(req.headers.referer ?? '')?.[1]]
+    if (req.method === 'POST' && p.startsWith('/plans/p1/challenge')) {
+      challengeAsked = p.endsWith('/skip') ? undefined : { ...CHALLENGES.challenging, asked: true }
+      return json(res, { ...withRun(planP1()), challenge: challengeAsked })
+    }
+    const challenge = CHALLENGES[/[?&]mock=(\w+)/.exec(req.headers.referer ?? '')?.[1]] ?? challengeAsked
     if (p === '/plans/p1') return json(res, { ...withRun(planP1()), ...(challenge && { challenge }) })
     function planP1() {
       return {

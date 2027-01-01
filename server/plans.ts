@@ -34,7 +34,7 @@ import { kindOf, providerFor, spawnAgent } from './providers.ts'
 import { agentNameOfKind, MARK_TEXT, textMark } from './agentName.ts'
 import { graphFact } from './codeGraph.ts'
 import { slot } from './roles.ts'
-import { addSpend, save as persist, state } from './store.ts'
+import { addSpend, overBudget, save as persist, state } from './store.ts'
 import { stale } from './live.ts'
 import { onText } from './chunks.ts'
 // kept, and every open page showing it reads it again (live.ts)
@@ -1068,10 +1068,16 @@ const challenging = new Map<string, AbortController>() // those of THIS process,
 /** Whether it is to be challenged before its first ticket: only where the skill for it is installed. */
 const dueNow = async (p: Plan) =>
   challengeDue(seenBefore(p), plans()) && !!(await skillPath(skillFor('challenge')).catch(() => undefined))
-async function startChallenge(p: Plan) {
+async function startChallenge(p: Plan, o?: Partial<Pick<Challenge, 'tries' | 'asked' | 'before'>>) {
   const stop = new AbortController()
   challenging.set(p.id, stop)
-  p.challenge = { state: 'running', at: new Date().toISOString(), tries: (p.challenge?.tries ?? 0) + 1 }
+  const { tries = 0, asked, before } = o ?? p.challenge ?? {}
+  p.challenge = {
+    state: 'running',
+    at: new Date().toISOString(),
+    tries: tries + 1,
+    ...(asked && { asked, ...(before && { before }) }),
+  }
   save()
   let end: Partial<Challenge>
   try {
@@ -1100,17 +1106,33 @@ async function startChallenge(p: Plan) {
     const said = capped || (kind !== 'unknown' && why)
     end = { state: 'failed', ...(said && { error: said }) }
   }
+  if (challenging.get(p.id) !== stop) return // (you skipped it)
   challenging.delete(p.id)
-  if (p.challenge?.state === 'running') endChallenge(p, end) // (else you skipped it)
+  endChallenge(p, end)
+}
+/** You ask for one, on any project: a new one gets its own now, one under way is judged as it stands. */
+export async function challengeNow(id: string) {
+  const p = planOf(id)
+  if (!p || p.idea || p.kind === 'initiative') throw new Error('Only a project is challenged')
+  const seen = seenBefore(p)
+  if (!seen.nodes.length && !prdText(p).trim()) throw new Error('There is nothing to challenge yet')
+  if (overBudget()) throw new Error('Today’s budget is reached')
+  await skillBody(skillFor('challenge')) // (not installed: it says so)
+  if (p.busy || p.creating) throw new Error('It is still working')
+  if (p.challenge?.state === 'running') throw new Error('It is being challenged already')
+  void startChallenge(p, challengeDue(seen, plans()) ? {} : { asked: true, before: p.challenge })
+  return p
 }
 function endChallenge(p: Plan, end: Partial<Challenge>) {
-  Object.assign(p.challenge!, end)
-  const k = p.challenge!.conclusion
+  const k = end.conclusion,
+    { asked, before } = p.challenge!
+  p.challenge = { ...p.challenge!, ...end, before: undefined }
+  if (asked && !k) p.challenge = before
   p.messages.push({
     who: 'agent',
     text: k
       ? `**${VERDICT_WORDS[k.verdict]}.** ${k.why}`
-      : `_This pitch was not challenged${end.error ? `: ${end.error}` : ''}._`,
+      : `_This ${asked ? 'plan' : 'pitch'} was not challenged${end.error ? `: ${end.error}` : ''}._`,
     at: new Date().toISOString(),
   })
   save()
@@ -1120,8 +1142,10 @@ function endChallenge(p: Plan, end: Partial<Challenge>) {
 export function skipChallenge(id: string) {
   const p = planOf(id)
   if (p?.challenge?.state !== 'running') throw new Error('It is not being challenged now')
+  const stop = challenging.get(id)
+  challenging.delete(id)
+  stop?.abort()
   endChallenge(p, { state: 'skipped' })
-  challenging.get(id)?.abort()
   return p
 }
 export const RETHINK = ['Change the pitch', 'Go on anyway']
@@ -1136,12 +1160,11 @@ function afterChallenge(p: Plan) {
     return save()
   }
   if (p.asks?.length) return // it asked you something: it is told with your answer
-  void talk(p.id, 'Go on from the challenge, as it is told above, and break the project down.', false, true).catch(
-    (e: Error) => {
-      p.error = e.message
-      save()
-    },
-  )
+  const next = c.asked ? '.' : ', and break the project down.'
+  void talk(p.id, `Go on from the challenge, as it is told above${next}`, false, true).catch((e: Error) => {
+    p.error = e.message
+    save()
+  })
 }
 // plans whose assessment Concierge already asked for again by itself, since your last words (once each)
 const reground = new Set<string>()

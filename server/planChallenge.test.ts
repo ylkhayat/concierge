@@ -220,6 +220,44 @@ test('cut by a restart it runs again once, then is given up', async () => {
   await until('the planner', () => q.challenge?.told && !q.busy)
 })
 
+test('one you ask for on a plan under way holds nothing, and its conclusion goes to the planner', async () => {
+  says(conclusion('change'), 'The first ticket should be smaller.')
+  const p = make()
+  p.nodes.push({ id: 'old', kind: 'ticket', title: 'Pause a seat', state: { name: 'In Progress', type: 'started' } })
+  await P.challengeNow(p.id)
+  assert.equal(p.challenge?.state, 'running')
+  assert.equal(heldByChallenge(p, { op: 'add', id: 't2', kind: 'ticket', title: 'x' } as Op, false), undefined)
+  await assert.rejects(P.challengeNow(p.id), /already/)
+  await until('the planner', () => p.challenge?.told && !p.busy)
+  assert.match(runs('challenge')[0].args[1], /ticket \(In Progress\): Pause a seat[\s\S]*under way/)
+  const told = runs('planner')[0].args.join('\n')
+  assert.match(told, /This plan is under way/)
+  assert.doesNotMatch(told, /break the project down\./)
+  // again, and skipped: the first conclusion is still there, and the planner is not woken for nothing
+  says('hang')
+  await P.challengeNow(p.id)
+  P.skipChallenge(p.id)
+  assert.equal(p.challenge?.conclusion?.verdict, 'change')
+  assert.equal(p.busy, false)
+  // pressed again at once: the run skipped before it never ends this one
+  says(conclusion('start'), 'Fine as it is.')
+  await P.challengeNow(p.id)
+  await until('the second', () => p.challenge?.conclusion?.verdict === 'start' && p.challenge.told && !p.busy)
+  assert.equal(runs('planner').length, 2)
+})
+
+test('asked for on a new project, it is that project’s own; an idea has none', async () => {
+  says(conclusion('start'), `On.\n${TICKET}`)
+  const p = make()
+  await assert.rejects(P.challengeNow(p.id), /nothing to challenge/)
+  p.nodes.push({ id: 'g', kind: 'goal', title: 'Pause seats' })
+  await P.challengeNow(p.id)
+  await until('the ticket', () => drafts(p).includes('t1') && !p.busy)
+  assert.equal(p.challenge?.asked, undefined)
+  p.idea = {} as NonNullable<Plan['idea']>
+  await assert.rejects(P.challengeNow(p.id), /Only a project/)
+})
+
 test('with no such skill installed, nothing is held and nothing is started', async () => {
   const skill = join(tmp, 'home/.claude/skills/challenge-plan')
   rmSync(skill, { recursive: true })
