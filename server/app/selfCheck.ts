@@ -35,6 +35,7 @@ import { checkedOut } from '../setup.ts'
 import { config, heldOnCopy, save, state, type ExecRun, type StackRef, type Pr, addSpend } from '../store.ts'
 import { cachedStackCheck, checkingStack, checkStack } from '../stackCheck.ts'
 import { directionOf, setDirection } from '../stackDirection.ts'
+import { askedOnce } from '../planOps.ts'
 import { planStack, type PlanItem } from '../stackPlan.ts'
 import { plansRoutes } from '../routes/plans.ts'
 import { boardVisualsRoutes } from '../routes/boardVisuals.ts'
@@ -116,6 +117,13 @@ export const auditFacts = (): AuditFacts => ({
     : Object.values(state.plans ?? {})
         .filter((p) => p.busy || p.challenge?.state === 'running')
         .map((p) => ({ id: p.id, title: p.title, working: planWorking(p.id) })),
+  asked: fleet.elsewhere()
+    ? []
+    : Object.values(state.plans ?? {}).map((p) => ({
+        id: p.id,
+        title: p.title,
+        questions: (p.asks ?? []).map((a) => a.q),
+      })),
   // (only on the machine that may write the state: elsewhere a run's process is on another machine's side)
   runs: fleet.mayWrite() ? bareRuns() : [],
   records: fleet.mayWrite() ? looseRecords() : [],
@@ -155,6 +163,13 @@ export async function auditTick() {
     if (f.fix?.kind === 'resume-plan') {
       resumeCut(f.fix.plan) // (it says so in the plan's own conversation, and saves)
       console.log(`audit: ${f.what}; run again`)
+      continue
+    }
+    if (f.fix?.kind === 'ask-once') {
+      const p = state.plans![f.fix.plan]
+      p.asks = askedOnce(p.asks!)
+      changed = true
+      console.log(`audit: ${f.what}; asked once`)
       continue
     }
     if (f.fix?.kind === 'end-record') {

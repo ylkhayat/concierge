@@ -273,19 +273,23 @@ const best = (o: Best, g?: import('./planGround.ts').Ground): Best => ({
     }),
 })
 
+/** A question asked again while it still waits for you is the same question, as it was asked last. */
+export const askedOnce = (asks: NonNullable<Plan['asks']>) =>
+  asks.filter((a, i) => !asks.slice(i + 1).some((b) => b.q === a.q))
+
 /** Apply one change to the map; one that doesn't fit (an unknown node, a loop) is skipped. Created nodes keep their link to Linear. */
 export function apply(p: Plan, o: Op, by: 'agent' | 'you'): boolean {
   if (o.op === 'ask') {
     const options = Array.isArray(o.options) ? o.options.map(String).filter(Boolean).slice(0, 4) : []
     if (!o.q || options.length < 2) return false
-    const q = String(o.q).slice(0, 300)
-    // (asked again while it still waits for you: the same question, as it is asked now)
-    p.asks = (p.asks ?? []).filter((a) => a.q !== q)
-    p.asks.push({
-      q,
-      options: options.map((x) => x.slice(0, 120)),
-      ...(Number.isInteger(o.pick) && o.pick! < options.length && { pick: o.pick }),
-    })
+    p.asks = askedOnce([
+      ...(p.asks ?? []),
+      {
+        q: String(o.q).slice(0, 300),
+        options: options.map((x) => x.slice(0, 120)),
+        ...(Number.isInteger(o.pick) && o.pick! < options.length && { pick: o.pick }),
+      },
+    ])
     return true
   }
   if (o.op === 'next') {

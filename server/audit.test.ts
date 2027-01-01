@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { askedOnce } from './planOps.ts'
 import { audit, type Facts } from './audit.ts'
 
 const facts = (o: Partial<Facts>): Facts => ({
@@ -179,6 +180,22 @@ test('a plan shown as working with no planner behind it is found, with the way t
     f.map((x) => [x.rule, x.key, x.fix]),
     [['stuck-plan', 'plan:p1', { kind: 'resume-plan', plan: 'p1' }]],
   )
+})
+
+test('a question that waits for you twice is asked once, as it was asked last', () => {
+  const asked = [
+    { id: 'p1', title: 'Seats', questions: ['Which first?', 'Who pays?', 'Which first?'] },
+    { id: 'p2', title: 'Calls', questions: ['Which first?'] },
+  ]
+  assert.deepEqual(
+    audit(facts({ asked })).map((x) => [x.rule, x.key, x.fix]),
+    [['asked-twice', 'plan:p1', { kind: 'ask-once', plan: 'p1' }]],
+  )
+  const ask = (q: string, pick: number) => ({ q, options: ['a', 'b'], pick })
+  assert.deepEqual(askedOnce([ask('Which first?', 0), ask('Who pays?', 0), ask('Which first?', 1)]), [
+    ask('Who pays?', 0),
+    ask('Which first?', 1),
+  ])
 })
 
 test('a run that shows as running with nothing behind it is picked up, once that has lasted', () => {

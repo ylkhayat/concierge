@@ -1,3 +1,4 @@
+import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { limitHit, spentWindow, windowsOf } from './usage.ts'
@@ -95,4 +96,24 @@ test("a provider out of quota is recognised as one that can't be paid, Copilot's
   assert.ok(cantPay('You have exceeded your monthly quota (Request ID: 00000-d564d252)'))
   assert.ok(cantPay('You exceeded your current quota, please check your plan'))
   assert.equal(cantPay('The reviewer asked whether the quota check is monthly.'), false)
+})
+
+test("a planner's run reports its account's session too, not only a pull request's", async () => {
+  const { launched, watchers } = await import('./launches.ts')
+  const { limitWatch, usageOf } = await import('./run/orchestrator.ts')
+  const resetsAt = Math.round(Date.now() / 1000) + 3600
+  const out = new PassThrough()
+  watchers.push(limitWatch)
+  const ended = launched({ purpose: 'planner', provider: 'claude', out })
+  out.on('data', () => {})
+  out.write(
+    JSON.stringify({
+      type: 'rate_limit_event',
+      rate_limit_info: { status: 'allowed', unifiedWindows: { five_hour: { utilization: 0.42, resetsAt } } },
+    }) + '\n',
+  )
+  await new Promise((r) => setImmediate(r))
+  ended()
+  watchers.splice(watchers.indexOf(limitWatch), 1)
+  assert.deepEqual(usageOf('claude')?.five, { used: 0.42, resetsAt })
 })

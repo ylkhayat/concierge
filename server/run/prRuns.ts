@@ -131,7 +131,6 @@ import {
   redirected,
   repairCli,
   runningOn,
-  sawLimit,
   startOver,
   whyNot,
   workCapped,
@@ -888,7 +887,6 @@ export function runAgentNow(o: Parameters<typeof runAgent>[0]) {
         pending.clear()
         now.forEach((v, k) => pending.set(k, v))
       }
-      if (m.type === 'rate_limit_event') sawLimit(m.rate_limit_info, provider)
       if (m.type === 'system' && m.subtype === 'init' && kindOf(provider) === 'openai' && m.session_id)
         o.onSession?.(m.session_id) // Codex names its own
       // a provider that says it hit its limit can't take work until it said it can again

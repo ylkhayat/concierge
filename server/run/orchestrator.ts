@@ -48,7 +48,7 @@ import {
   type Work,
 } from '../providers.ts'
 import { runEventKey, transition } from '../lifecycle.ts'
-import { byYou, launchesNow } from '../launches.ts'
+import { byYou, launchesNow, watchers, type Watcher } from '../launches.ts'
 import { fleet } from '../fleet.ts'
 import { ask as askMachine, heldWhy, machines, place, route, slotsHere, token } from '../machines.ts'
 import { repairOnce, PACKAGE, type Repaired } from '../cliRepair.ts'
@@ -247,6 +247,10 @@ export function answered(p: ProviderId, m: { is_error?: boolean; result?: unknow
     console.log(`accounts: ${accountOf(p).label} answers again: its limit is lifted`)
     reroute()
   }
+}
+/** Whatever a run is for (a pull request, a plan, a challenge), what it reports of its account's plan is heard here. */
+export const limitWatch: Watcher = {
+  said: (l, m) => m.type === 'rate_limit_event' && sawLimit(m.rate_limit_info, l.provider),
 }
 /** An agent reported the plan's windows: keep them, and stop the agents once one is nearly used up. */
 export function sawLimit(info: any, p: ProviderId = 'claude') {
@@ -1185,6 +1189,7 @@ export const CRIT_URL = /(?:crit daemon at|[Cc]rit is (?:open |up )?at) \*{0,2}h
 export function startOrchestrator() {
   every('rebalance', () => rebalance(), 30_000)
   watchClaudePlan((p) => !!planSpent(p))
+  watchers.push(limitWatch)
   setInterval(() => {
     if (!fleet.elsewhere())
       for (const a of accounts())

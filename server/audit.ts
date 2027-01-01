@@ -18,6 +18,7 @@ export type Finding = {
     | 'silent-ci'
     | 'two-drivers'
     | 'stuck-plan'
+    | 'asked-twice'
     | 'run-no-process'
     | 'open-record'
     | 'unseen-trouble'
@@ -29,6 +30,7 @@ export type Finding = {
     | { kind: 'end-watch'; watch: string }
     | { kind: 'cancel-run'; run: string }
     | { kind: 'resume-plan'; plan: string }
+    | { kind: 'ask-once'; plan: string }
     | { kind: 'pick-up'; run: string }
     | { kind: 'end-record'; record: string }
     | { kind: 'drop-helpers'; run: string }
@@ -48,6 +50,8 @@ export type Facts = {
   works?: WorkRun[][]
   /** each plan that shows as working, and whether a planner of this process is behind it (plans.ts working) */
   plans?: { id: string; title: string; working: boolean }[]
+  /** each plan whose planner waits for your answers, and what it asks */
+  asked?: { id: string; title: string; questions: string[] }[]
   /** each run in state `running` (a PR's id, or exec:<run>), and for how long nothing has been behind it: no process, no
    *  entry in the launcher's register, no lease another machine holds (0: something is) */
   runs?: { key: string; bareMs: number }[]
@@ -89,6 +93,15 @@ export function audit(f: Facts, now = Date.now()): Finding[] {
         key: `plan:${p.id}`,
         what: `The plan "${p.title}" shows as working, but its planner is gone`,
         fix: { kind: 'resume-plan', plan: p.id },
+      })
+  // one question that waits for you twice: you would answer it twice, and every count of it is one too many
+  for (const p of f.asked ?? [])
+    if (new Set(p.questions).size < p.questions.length)
+      out.push({
+        rule: 'asked-twice',
+        key: `plan:${p.id}`,
+        what: `The plan "${p.title}" asks you the same question twice`,
+        fix: { kind: 'ask-once', plan: p.id },
       })
   // a run that shows as running with nothing behind it (a start that never got its process, a machine that restarted
   // while another held the run): nothing would ever end it, its PR counted as busy and held its stack's land. It goes
