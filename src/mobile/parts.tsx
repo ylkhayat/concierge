@@ -1,18 +1,8 @@
 // What the phone's pages share: the rules its lists sort by, the counts on its tabs, what a row offers when swiped, and
 // the pieces of a detail page (what the agent is doing, what it left running, what it said), the menu sheet and the
 // tour sheet.
-import {
-  Bot,
-  Megaphone,
-  Monitor,
-  Play,
-  RefreshCw,
-  Square,
-  ArrowUpRight,
-  Sparkles,
-  GitPullRequest,
-  Zap,
-} from 'lucide-react'
+import { Bot, Megaphone, Monitor, Play, RefreshCw, Square, Sparkles, GitPullRequest, Zap } from 'lucide-react'
+import { GithubMark, LinearMark } from '../design/Brand.tsx'
 import { useEffect, useState } from 'react'
 import type { Overlay } from '../../server/explain.ts'
 import { useAct } from '../act.ts'
@@ -63,7 +53,7 @@ export const repoOf = (p: { repo: string }) => p.repo.split('/')[1] ?? p.repo
 export function usePrActs(pr: PrView, toast: Toast): RowAct[] {
   const stopping = useAct(() => api(`/prs/${enc(pr.id)}/cancel`, {}))
   const explaining = useAct(() => api(`/prs/${enc(pr.id)}/explain`, {}))
-  if (pr.closed) return [{ key: 'gh', label: 'GitHub', icon: ArrowUpRight, tone: 'plain', href: pr.url }]
+  if (pr.closed) return [{ key: 'gh', label: 'GitHub', icon: GithubMark, tone: 'plain', href: pr.url }]
   if (busyPr(pr))
     return [{ key: 'stop', label: 'Stop', icon: Square, tone: 'stop', run: () => void stopping.elsewhere(toast)() }]
   const acts: RowAct[] = []
@@ -77,8 +67,7 @@ export function usePrActs(pr: PrView, toast: Toast): RowAct[] {
       tone: 'go',
       run: () => void explaining.elsewhere(toast, 'Explaining this PR')(),
     })
-  if (pr.flow.next !== 'merge')
-    acts.push({ key: 'gh', label: 'GitHub', icon: ArrowUpRight, tone: 'plain', href: pr.url })
+  if (pr.flow.next !== 'merge') acts.push({ key: 'gh', label: 'GitHub', icon: GithubMark, tone: 'plain', href: pr.url })
   return acts
 }
 
@@ -97,7 +86,7 @@ export function useTicketActs(t: TicketView, toast: Toast): RowAct[] {
       tone: 'go',
       run: () => void starting.elsewhere(toast, `Running ${t.id}`)(),
     })
-  acts.push({ key: 'linear', label: 'Linear', icon: ArrowUpRight, tone: 'plain', href: t.url })
+  acts.push({ key: 'linear', label: 'Linear', icon: LinearMark, tone: 'plain', href: t.url })
   return acts
 }
 

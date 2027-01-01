@@ -9,6 +9,7 @@ import type { SetupView } from '../../server/index.ts'
 import { Connections } from '../components/Connections.tsx'
 import { LinearAgent, SharedKeys } from '../components/MachinesSettings.tsx'
 import { SectionLabel } from '../next/kit/Row.tsx'
+import { GithubMark, LinearMark } from '../design/Brand.tsx'
 import { Button } from '../design/Button.tsx'
 import { api } from '../lib.ts'
 import { useBasic } from '../level.ts'
@@ -124,6 +125,11 @@ function Linear({ setup, saveConfig }: { setup?: SetupView; saveConfig: SaveConf
   )
 }
 
+const Named = ({ icon: Mark, children }: { icon: typeof GithubMark; children: string }) => (
+  <span className="flex items-center gap-1.5">
+    <Mark className="size-3.5" aria-hidden /> {children}
+  </span>
+)
 export function Integrations({
   setup,
   saveConfig,
@@ -139,11 +145,15 @@ export function Integrations({
   return (
     <Stack gap={4}>
       <Stack as="section" gap={2} aria-label="GitHub">
-        <SectionLabel className="!px-0">GitHub</SectionLabel>
+        <SectionLabel className="!px-0">
+          <Named icon={GithubMark}>GitHub</Named>
+        </SectionLabel>
         <GitHub go={go} />
       </Stack>
       <Stack as="section" gap={2} aria-label="Linear">
-        <SectionLabel className="!px-0">Linear</SectionLabel>
+        <SectionLabel className="!px-0">
+          <Named icon={LinearMark}>Linear</Named>
+        </SectionLabel>
         <Linear setup={setup} saveConfig={saveConfig} />
       </Stack>
       {!basic && (

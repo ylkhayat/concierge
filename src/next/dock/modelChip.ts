@@ -22,10 +22,10 @@ export type ChipRow = {
   choice: ModelChoice
 }
 
-/** The chip's words and whose mark it wears (none: Auto's). */
+/** The chip's words and whose mark it wears: with Auto, that of the account it would be. */
 export function chipOf(v: ModelsView | undefined, c: ModelChoice): { label: string; kind?: Kind } {
   const who = c && v?.accounts.find((a) => a.id === c.account)
-  if (!c || !who) return { label: 'Auto' }
+  if (!c || !who) return { label: 'Auto', ...(v && { kind: v.auto.kind }) }
   const name = nameOf(v!, who)
   const model = c.model && modelsOf(v, c).rows.find((r) => r.value === c.model)?.label
   return { label: model ? `${name} · ${model}` : name, kind: who.kind }

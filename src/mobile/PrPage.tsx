@@ -1,15 +1,8 @@
 // A pull request, pushed over its list: its head (where it is, what it is, where it stands), Stop while an agent works,
 // its vitals, the explanation (a tap reads the tour), now and next with the flow's own step, what the agent said, the
 // tickets it belongs to and its links. "Tell the agent" is the chat bar over the tab bar; it opens in a sheet.
-import {
-  ArrowUpRight,
-  BookOpen,
-  ChevronRight,
-  MessagesSquare,
-  Sparkles,
-  Square,
-  Ticket as TicketIcon,
-} from 'lucide-react'
+import { BookOpen, ChevronRight, MessagesSquare, Sparkles, Square, Ticket as TicketIcon } from 'lucide-react'
+import { GithubMark } from '../design/Brand.tsx'
 import { useEffect, useState } from 'react'
 import type { Overlay } from '../../server/explain.ts'
 import type { Now } from '../../server/contract.ts'
@@ -260,7 +253,7 @@ export function PrPage({
             </Group>
           )}
           <Group>
-            <Cell icon={ArrowUpRight} text="Open on GitHub" href={pr.url} chevron={false} />
+            <Cell icon={GithubMark} text="Open on GitHub" href={pr.url} chevron={false} />
             {crit && (
               <Cell
                 icon={MessagesSquare}

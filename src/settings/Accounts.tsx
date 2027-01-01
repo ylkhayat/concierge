@@ -33,6 +33,7 @@ import { Spinner } from '../design/Spinner.tsx'
 import { type Toast, when } from './shared.ts'
 import { Tip } from '../design/Tip.tsx'
 import { Dot } from '../design/Dot.tsx'
+import { PROVIDER } from '../design/Brand.tsx'
 import { Select } from '../design/Menu.tsx'
 import { SearchField } from '../design/SearchField.tsx'
 import { Segmented } from '../design/Segmented.tsx'
@@ -112,13 +113,20 @@ export const WORKS: [string, string, string][] = [
 export const tokens = (n: number) =>
   n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n)
 
-const KIND_TONE: Record<Kind, string> = {
-  claude: 'bg-wait/10 text-wait-text',
-  openai: 'bg-ok/10 text-ok-text',
-  llama: 'bg-run/10 text-run-text',
-  copilot: 'bg-fg-3/10 text-fg-2',
-  gemini: 'bg-accent/10 text-accent-text',
-  opencode: 'bg-fg-3/10 text-fg-1',
+/** An account's tile: the mark of who it is with. */
+const MARK = {
+  sm: ['size-5 rounded-chip', 'size-3.5'],
+  md: ['size-8 rounded-ctl', 'size-4'],
+  lg: ['size-9 rounded-ctl', 'size-5'],
+}
+function KindMark({ kind, size = 'md', className = '' }: { kind: Kind; size?: keyof typeof MARK; className?: string }) {
+  const Mark = PROVIDER[kind],
+    [box, mark] = MARK[size]
+  return (
+    <span className={`flex shrink-0 items-center justify-center bg-fill text-fg-1 ${box} ${className}`}>
+      <Mark className={mark} />
+    </span>
+  )
 }
 
 /** Why an account can't take work now, in a few words; nothing when it can. */
@@ -392,12 +400,7 @@ export function Agents({
           All accounts
         </Button>
         <header className="card flex items-start gap-3 px-4 py-3.5">
-          <span
-            className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ${KIND_TONE[a.kind]}`}
-            aria-hidden
-          >
-            {KINDS.find(([k]) => k === a.kind)![1][0]}
-          </span>
+          <KindMark kind={a.kind} size="lg" className="mt-0.5" />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-2">
               <AccountName a={a} onSaved={read} />
@@ -600,6 +603,7 @@ export function Agents({
                         }
                         options={byKind.map((a) => ({
                           value: a.id,
+                          icon: PROVIDER[a.kind],
                           label: a.label,
                           group: kindName(a.kind),
                           aside: signedOut(a) ? 'Signed out' : blocked(a) ? "Can't run now" : undefined,
@@ -664,12 +668,7 @@ export function Agents({
             ) : (
               <div key={a.id} className={`card flex flex-col ${compact ? 'px-3.5 py-3' : 'px-4 py-3.5'}`}>
                 <div className={`flex gap-3 ${compact ? 'items-center' : 'items-start'}`}>
-                  <span
-                    className={`${compact ? '' : 'mt-0.5'} flex size-8 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ${KIND_TONE[a.kind]}`}
-                    aria-hidden
-                  >
-                    {KINDS.find(([k]) => k === a.kind)![1][0]}
-                  </span>
+                  <KindMark kind={a.kind} className={compact ? '' : 'mt-0.5'} />
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-2">
                       <span className="truncate text-body font-semibold text-fg-1">{a.label}</span>
@@ -836,12 +835,7 @@ export function Agents({
               <Grid gap={2} min="side">
                 {KINDS.filter(([, l]) => l.toLowerCase().includes(adding.find.trim().toLowerCase())).map(([k, l]) => (
                   <div key={k} className="flex items-center gap-3 rounded-ctl px-2.5 py-2 ring-1 ring-line">
-                    <span
-                      className={`flex size-8 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ${KIND_TONE[k]}`}
-                      aria-hidden
-                    >
-                      {l[0]}
-                    </span>
+                    <KindMark kind={k} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-small font-medium text-fg-1">
                         {l}
@@ -1009,9 +1003,7 @@ export function Agents({
                 >
                   <GripVertical className="size-4 shrink-0 text-fg-4" aria-hidden />
                   <span className="w-5 text-right font-semibold tabular-nums text-fg-3">{i + 1}.</span>
-                  <span className={`shrink-0 rounded-chip px-1.5 py-px text-micro font-semibold ${KIND_TONE[a.kind]}`}>
-                    {KINDS.find(([k]) => k === a.kind)![1]}
-                  </span>
+                  <KindMark kind={a.kind} size="sm" />
                   <span className="font-medium">{a.label}</span>
                   <Button
                     variant="outline"
@@ -1039,7 +1031,7 @@ export function Agents({
                   }
                   options={byKind
                     .filter((a) => !v.fallback.includes(a.id))
-                    .map((a) => ({ value: a.id, label: a.label, group: kindName(a.kind) }))}
+                    .map((a) => ({ value: a.id, label: a.label, icon: PROVIDER[a.kind], group: kindName(a.kind) }))}
                 />
               </Cluster>
             )}
@@ -1192,12 +1184,7 @@ export function AccountRow({
   if (dense)
     return (
       <Button variant="row" onClick={onOpen} className="flex w-full items-center gap-2.5 px-2 text-left">
-        <span
-          className={`flex size-5 shrink-0 items-center justify-center rounded-chip text-micro font-semibold ${KIND_TONE[a.kind]}`}
-          aria-hidden
-        >
-          {KINDS.find(([k]) => k === a.kind)![1][0]}
-        </span>
+        <KindMark kind={a.kind} size="sm" />
         <span className="shrink-0 truncate text-small font-medium text-fg-1">{a.label}</span>
         <StatusPill a={a} notReadyOn={off} />
         <span className="min-w-0 flex-1 truncate text-right text-meta text-fg-3">{accountLine(a)}</span>
@@ -1210,12 +1197,7 @@ export function AccountRow({
       onClick={onOpen}
       className="card flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover"
     >
-      <span
-        className={`flex size-8 shrink-0 items-center justify-center rounded-ctl text-small font-semibold ${KIND_TONE[a.kind]}`}
-        aria-hidden
-      >
-        {KINDS.find(([k]) => k === a.kind)![1][0]}
-      </span>
+      <KindMark kind={a.kind} />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate text-body font-semibold text-fg-1">{a.label}</span>

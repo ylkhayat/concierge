@@ -28,6 +28,7 @@ import {
   Wand,
   type LucideIcon,
 } from 'lucide-react'
+import { GithubMark } from '../../design/Brand.tsx'
 import {
   useCallback,
   Children,
@@ -892,7 +893,7 @@ export function NextPrThread(given: PrThreadProps) {
     [
       'Open elsewhere',
       [
-        { id: 'github', label: 'Open on GitHub', icon: ArrowUpRight, keys: K.itemGithub, onSelect: () => out(pr.url) },
+        { id: 'github', label: 'Open on GitHub', icon: GithubMark, keys: K.itemGithub, onSelect: () => out(pr.url) },
         ...(url && !moves.some((m) => m.id === 'crit') && chosen.id !== 'crit' ? [MOVE.crit!] : []),
         ...(pr.linked ?? []).flatMap((l) => [
           {

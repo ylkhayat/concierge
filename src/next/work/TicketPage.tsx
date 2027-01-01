@@ -4,7 +4,6 @@
 import { Answers } from './Answers.tsx'
 import { Swap } from '../../design/Swap.tsx'
 import {
-  ArrowUpRight,
   Bookmark,
   FileText,
   FolderGit2,
@@ -22,6 +21,7 @@ import {
   SquareTerminal,
   Upload,
 } from 'lucide-react'
+import { GithubMark, LinearMark } from '../../design/Brand.tsx'
 import {
   Children,
   cloneElement,
@@ -146,6 +146,7 @@ export function NextTicketThread(given: TicketThreadProps) {
     },
   })
   const outLabel = draft ? 'Make it a ticket' : t.source === 'github' ? 'Open on GitHub' : 'Open in Linear'
+  const OutMark = t.source === 'github' ? GithubMark : LinearMark
   const out = () => (draft ? void publishTask.run() : open_(t.url))
   const feed = useMine(`ticket:${t.id}`, x.feed) // with your words still on their way: shown the moment you send them
   const feedLoading = useFeedLoading(`ticket:${t.id}`),
@@ -555,7 +556,7 @@ export function NextTicketThread(given: TicketThreadProps) {
                 },
               ]),
           ...(p.url
-            ? [{ id: `gh:${p.id}`, label: `${p.ref} on GitHub`, icon: ArrowUpRight, onSelect: () => open_(p.url!) }]
+            ? [{ id: `gh:${p.id}`, label: `${p.ref} on GitHub`, icon: GithubMark, onSelect: () => open_(p.url!) }]
             : []),
         ]),
         ...(t.prs.length && !basic
@@ -585,7 +586,7 @@ export function NextTicketThread(given: TicketThreadProps) {
         {
           id: 'linear',
           label: outLabel,
-          icon: draft ? Upload : ArrowUpRight,
+          icon: draft ? Upload : OutMark,
           ...(draft && { hint: 'Makes its ticket; its agent and branch stay' }),
           onSelect: out,
         },
@@ -925,7 +926,7 @@ export function NextTicketThread(given: TicketThreadProps) {
               </ActBtn>
             ) : (
               t.description.trim() && (
-                <Button variant="ghost" size="sm" icon={ArrowUpRight} onClick={out}>
+                <Button variant="ghost" size="sm" icon={OutMark} onClick={out}>
                   {outLabel}
                 </Button>
               )

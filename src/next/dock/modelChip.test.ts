@@ -35,12 +35,12 @@ const view: ModelsView = {
 
 test('the chip says Auto, the provider alone, or the provider and its model', () => {
   assert.deepEqual(chipOf(undefined, undefined), { label: 'Auto' })
-  assert.deepEqual(chipOf(view, undefined), { label: 'Auto' })
+  assert.deepEqual(chipOf(view, undefined), { label: 'Auto', kind: 'claude' })
   assert.deepEqual(chipOf(view, { account: 'a1' }), { label: 'Claude Code', kind: 'claude' })
   assert.deepEqual(chipOf(view, { account: 'a1', model: 'opus' }), { label: 'Claude Code · Opus', kind: 'claude' })
   const two = { ...view, accounts: [...view.accounts, { ...view.accounts[0], id: 'a3', label: 'home' }] }
   assert.equal(chipOf(two, { account: 'a3', model: 'opus' }).label, 'home · Opus') // (which of the two, whole)
-  assert.deepEqual(chipOf(view, { account: 'gone' }), { label: 'Auto' }) // (a choice the server no longer lists)
+  assert.deepEqual(chipOf(view, { account: 'gone' }), { label: 'Auto', kind: 'claude' }) // (a choice the server no longer lists)
 })
 
 test('Auto: the first section marks Auto, the second is one row that is off and says why', () => {

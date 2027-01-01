@@ -16,23 +16,16 @@
 // the last-but-one of the toolbar's left cluster, so a longer name takes its room from the status line, never from a
 // control. The menu is a popover over the page. `useSendable` is the same read for the frame: why nothing can be sent now.
 import { useQuery } from '@tanstack/react-query'
-import { Bot, Brain, Check, ChevronDown, Gem, Cpu, Server, Terminal, type LucideIcon } from 'lucide-react'
+import { ChevronDown, Cpu, type LucideIcon } from 'lucide-react'
 import { useEffect } from 'react'
+import { PROVIDER } from '../../design/Brand.tsx'
 import { Menu, type MenuItem } from '../../design/Menu.tsx'
 import { api } from '../../lib.ts'
 import { chipOf, sectionsOf, type ChipRow } from '../dock/modelChip.ts'
-import { headingOf, seatNow, stillThere, type Kind, type ModelsView } from './modelPick.ts'
+import { headingOf, seatNow, stillThere, type ModelsView } from './modelPick.ts'
 import type { ModelPickState } from './useModelChoice.ts'
 
-const ICON: Record<Kind, LucideIcon> = {
-  claude: Brain,
-  openai: Terminal,
-  gemini: Gem,
-  copilot: Bot,
-  llama: Server,
-  opencode: Cpu,
-}
-// a row that is not the chosen one keeps the mark's room, so every label of a section starts at one x
+// a model has no mark of its own: it keeps the room of one, so every label of the menu starts at one x
 const NoMark = (() => <svg aria-hidden className="size-3.5 shrink-0" />) as unknown as LucideIcon
 
 type Work = 'review' | 'revise' | 'exec'
@@ -69,13 +62,14 @@ export function ModelPick({
   }, [data, model])
   if (model.basic) return null
   const chip = chipOf(data, model.choice)
-  const Icon = chip.kind ? ICON[chip.kind] : Cpu
+  const Icon = chip.kind ? PROVIDER[chip.kind] : Cpu
   const { who, model: models, why } = sectionsOf(data, model.choice)
   const { share, says } = seatNow(data, model.choice)
   const row = (r: ChipRow, rest: LucideIcon): MenuItem => ({
     id: r.id,
     label: r.label,
-    icon: r.on ? Check : rest,
+    icon: rest,
+    on: r.on,
     hint: r.disabled && r.id.startsWith('model:') ? why : r.hint,
     disabled: r.disabled,
     onSelect: () => model.setChoice(r.choice),
@@ -94,7 +88,7 @@ export function ModelPick({
       className={`dock-model ${className}`}
       items={[
         { heading: headingOf(model.own?.covers) },
-        ...who.map((r) => row(r, r.kind ? ICON[r.kind] : Cpu)),
+        ...who.map((r) => row(r, r.kind ? PROVIDER[r.kind] : Cpu)),
         { heading: 'On which model' },
         ...models.map((r) => row(r, NoMark)),
       ]}

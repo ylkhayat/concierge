@@ -2,6 +2,7 @@
 // what it asks on Linear, what the agent said, its pull requests and Linear. "Tell the agent" is the chat bar over the
 // tab bar; it opens in a sheet.
 import { ArrowUpRight, Play, Square } from 'lucide-react'
+import { LinearMark } from '../design/Brand.tsx'
 import { useState } from 'react'
 import type { Now } from '../../server/contract.ts'
 import { useAct } from '../act.ts'
@@ -175,7 +176,7 @@ export function TicketPage({
             </Group>
           )}
           <Group>
-            <Cell icon={ArrowUpRight} text="Open on Linear" href={t.url} chevron={false} />
+            <Cell icon={LinearMark} text="Open on Linear" href={t.url} chevron={false} />
           </Group>
         </div>
       </Screen>

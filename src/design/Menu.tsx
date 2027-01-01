@@ -38,6 +38,7 @@ export type MenuItem =
       icon?: LucideIcon
       /** a second line: what it does, or why it can't be chosen */ hint?: string
       /** its shortcut, shown at the row's end */ keys?: string
+      /** one of a choice, and whether it is the one in force: a check in a gutter at the left, as in Select */ on?: boolean
       danger?: boolean
       disabled?: boolean
       onSelect: () => void
@@ -165,6 +166,9 @@ export function Menu({
     run: i.onSelect,
     node: (
       <>
+        {i.on !== undefined && (
+          <Check aria-hidden className={`size-3.5 shrink-0 text-accent-text ${i.on ? '' : 'invisible'}`} />
+        )}
         {i.icon && <i.icon aria-hidden className={`size-3.5 shrink-0 ${i.danger ? '' : 'text-fg-3'}`} />}
         <span className={`truncate ${i.hint ? KEEPS : 'min-w-0'}`}>{i.label}</span>
         <span className="menu-hint">{i.hint}</span>

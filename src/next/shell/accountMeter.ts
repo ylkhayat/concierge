@@ -2,6 +2,7 @@
 // cost; then the other accounts, with what is left of each. The facts are the server's (server/app/core.ts accountNow,
 // seats, spentToday); here they become words. Pure.
 import type { Health } from '../../../server/app/core.ts'
+import type { Kind } from '../work/modelPick.ts'
 import { at, live, NEAR, nearest, pct, seatSays, until, type Window } from '../../accountWords.ts'
 import type { Tone } from '../../design/tone.ts'
 
@@ -26,7 +27,7 @@ export type AccountMeter = {
   /** what its menu lists */
   lines: Line[]
   /** your other accounts: how much of each is used, or why it can't work now */
-  others: { id: string; label: string; hint: string }[]
+  others: { id: string; label: string; kind: Kind; hint: string }[]
 }
 
 const money = (usd: number) => `$${usd.toFixed(2)}`
@@ -73,6 +74,11 @@ export function accountMeter(h: Facts, now = Date.now()): AccountMeter {
     lines,
     others: (h.accounts ?? [])
       .filter((x) => x.id !== a.id)
-      .map((x) => ({ id: x.id, label: x.label, hint: seatSays(x, now) ?? 'ready, has no session limit' })),
+      .map((x) => ({
+        id: x.id,
+        label: x.label,
+        kind: x.kind,
+        hint: seatSays(x, now) ?? 'ready, has no session limit',
+      })),
   }
 }
