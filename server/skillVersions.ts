@@ -33,7 +33,7 @@ export type Version = {
   by?: CommitRef // the approved change that made it (from approved), or the one it undid (reverted)
   same?: number // the same text as this earlier version
   tokens: number
-  overall: number
+  overall?: number // none for a skill that isn't yours: it is never scored
   axes: Partial<Record<AxisId, number>>
   proposals: ProposalEvent[]
 }
@@ -46,12 +46,12 @@ const axesOf = (s: SkillScore) => Object.fromEntries(s.axes.map((a) => [a.id, a.
  */
 export function recordVersion(
   list: Version[] | undefined,
-  read: { hash: string; commit: string; tokens: number; score: SkillScore; at: string },
+  read: { hash: string; commit: string; tokens: number; score?: SkillScore; at: string },
   proposals: Proposal[] = [], // every proposal of this skill that is remembered (for what an approval would make)
 ): { list: Version[]; changed: boolean } {
   const out = [...(list ?? [])]
   const last = out[out.length - 1]
-  const facts = { tokens: read.tokens, overall: read.score.overall, axes: axesOf(read.score) }
+  const facts = { tokens: read.tokens, overall: read.score?.overall, axes: read.score ? axesOf(read.score) : {} }
   if (last?.hash === read.hash) {
     out[out.length - 1] = { ...last, ...facts, seen: read.at }
     return { list: out, changed: false }

@@ -28,6 +28,10 @@ export type Place = {
   commit: string // what was read: a git sha, a plugin's version, or a hash of the files
   owned: boolean
 }
+/** A skill of yours: of a source you can push to, or in your own ~/.claude. Any other is used as its author has it: never
+ *  analysed, scored or given a change; only what it would break here is looked for when it comes in (holdNew). */
+export const yours = (p: Pick<Place, 'kind' | 'owned'> | undefined) => !!p && (p.owned || p.kind === 'mine')
+export const NOT_YOURS = "It is someone else's: used as it is, never analysed. Fork it into yours to change it"
 export type SkillHealth = {
   key: string // `<place>/<name>`
   name: string

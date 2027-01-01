@@ -3,7 +3,7 @@
 // state of its skills it was read at. A proposal is started as a change across skills (skillChange.ts), which drafts
 // it, checks it and lands it: nothing here writes to a skill.
 import { hashOf, type SkillDoc } from './skillHealth.ts'
-import { healthStore, saveHealth, type Store } from './skillHealthStore.ts'
+import { healthStore, NOT_YOURS, saveHealth, yours, type Store } from './skillHealthStore.ts'
 import * as S from './skillSet.ts'
 
 export type SetAsk = (prompt: string) => Promise<{ out: S.SetOut; costUsd: number }>
@@ -60,6 +60,7 @@ export async function reviewSet(
 ): Promise<S.SetReview> {
   const p = s.places.find((x) => x.key === place && x.kind === 'source')
   if (!p) throw new Error('That is not a skill source')
+  if (!yours(p)) throw new Error(NOT_YOURS)
   if (running.has(place) && running.get(place) === undefined) throw new Error('This source is being reviewed already')
   running.set(place, undefined)
   onChange()

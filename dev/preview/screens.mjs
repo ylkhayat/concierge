@@ -721,6 +721,9 @@ export const SCREENS = [
     [{ there: '.shell-main', says: 'No change proposed' }],
   ],
   ['views', 'skills-org', '/skills?skill=release-notes', 'developer'],
+  // someone else's: used as it is, so no score, no finding, no Analyse; its source has no review as a set
+  ['views', 'skills-others', '/skills?skill=ship-it', 'developer'],
+  ['views', 'skills-set-others', '/skills?source=acme-agent-skills', 'developer'],
   ['views', 'skills-change', '/skills?change=crit1', 'developer'],
   // a source's skills read as one set: the structure proposed (its row in the list opens it)
   ['views', 'skills-set', '/skills?source=ylkhayat-skills', 'developer'],
@@ -739,6 +742,7 @@ export const SCREENS = [
   ['plans', 'plans-p1-challenging', '/plans?plan=p1&mock=challenging', 'developer'],
   ['plans', 'plans-p1-challenged', '/plans?plan=p1&pview=prd&apart=challenge&mock=challenged', 'developer'],
   ['plans', 'plans-p1-challenged-pitch', '/plans?plan=p1&pview=prd&apart=product&mock=challenged', 'developer'],
+  ['plans', 'plans-p1-challenged-notin', '/plans?plan=p1&pview=prd&apart=challenge&mock=notin', 'developer'],
   ['plans', 'plans-p1-rethink', '/plans?plan=p1&pview=prd&apart=challenge&mock=rethink', 'developer'],
   // a planner at work on the plan: its page's chat box says it, the rail counts it, and Agents lists it
   ['plans', 'plans-p1-planning', '/plans?plan=p1&mock=planning', 'developer'],

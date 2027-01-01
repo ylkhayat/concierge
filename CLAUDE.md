@@ -202,6 +202,11 @@ permission, hook, refused push, session gone, quota, network), and each kind has
 Concierge's, from any run; what a restart cut is said and run again once; a result for an agent waits in the outbox
 until a session takes it.
 
+**Someone else's skill is used as it is.** Only a skill of yours (a source you can push to, your own `~/.claude`, or one
+made in your organization) is analysed, scored or given a change, by a model or by the checks (`yours` in
+`server/skillHealthStore.ts`, `isYours` in `server/skills.ts`). What is looked for in another's is only what it would break
+here as it comes in, so it can be held. A new step that judges a skill asks that first (`server/skillOthers.test.ts`).
+
 **Only Concierge posts.** Comments and replies on a pull request go out from the reply ledger (`server/replies.ts`),
 once: a posted reply is never drafted again, each post is saved as it lands, and what is already on the PR is not sent.
 An agent's `gh` refuses them (`server/gate.ts` `GH_GATE`).

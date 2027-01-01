@@ -137,7 +137,7 @@ function Move({
 export function SetPrimary({ set }: { set?: SetOf }) {
   const review = useSetReview(set?.place)
   const todo = set?.review?.proposals.filter((p) => !p.change) ?? []
-  if (!set) return null
+  if (!set?.owned) return null
   if (!set.review)
     return (
       <Button variant="primary" size="sm" act={review} busy={set.reviewing || review.pending} busyText="Reviewing">
@@ -177,6 +177,14 @@ export function SetBody({
   const review = useSetReview(set?.place)
   const r = set?.review
   const going = !!set?.reviewing || review.pending
+  if (set && !set.owned)
+    return (
+      <Empty
+        icon={GitMerge}
+        title="Someone else’s skills"
+        hint="They are used as they are, never analysed. To change one, open it and fork it into yours."
+      />
+    )
   if (!r)
     return (
       <Stack gap={2}>

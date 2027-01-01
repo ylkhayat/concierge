@@ -9,6 +9,7 @@ import { activityBetween, commandSkill } from './runner.ts'
 import { config } from './store.ts'
 import { mySkills, skillFile, sourceSkills } from './setup.ts'
 import { orgSkills, setMode } from './orgSkills.ts'
+import { healthStore, NOT_YOURS, yours } from './skillHealthStore.ts'
 import { mkdir, rename, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -231,7 +232,7 @@ export async function withSkills(list: Run[]): Promise<Run[]> {
 }
 
 export type Source = 'mine' | 'company' | 'source' | 'plugin' // source: from the skill source (setup.ts)
-export type Installed = { name: string; source: Source; tokens?: number; mode?: string } // tokens: its SKILL.md, loaded each time
+export type Installed = { name: string; source: Source; tokens?: number; mode?: string; others?: true } // tokens: its SKILL.md, loaded each time; others: someone else's (isYours)
 
 async function installed(): Promise<Installed[]> {
   const org = new Map(orgSkills().map((s) => [s.name, s]))
@@ -248,7 +249,13 @@ async function installed(): Promise<Installed[]> {
             : 'mine'
       const file = org.get(name)?.file ?? (await skillFile(name))
       const bytes = file ? (await stat(file).catch(() => undefined))?.size : undefined
-      return { name, source, tokens: bytes ? Math.round(bytes / 4) : undefined, mode: org.get(name)?.mode }
+      return {
+        name,
+        source,
+        tokens: bytes ? Math.round(bytes / 4) : undefined,
+        mode: org.get(name)?.mode,
+        ...(!isYours(name) && { others: true as const }),
+      }
     }),
   )
 }
@@ -309,6 +316,7 @@ async function readView(days: number) {
       source: meta.get(s.name)?.source ?? (s.name.includes(':') ? ('plugin' as Source) : ('mine' as Source)),
       tokens: meta.get(s.name)?.tokens,
       mode: meta.get(s.name)?.mode,
+      ...(!isYours(s.name) && { others: true as const }),
     })),
     installed: have,
     perDay,
@@ -317,7 +325,7 @@ async function readView(days: number) {
       have.map((i) => i.name),
       bare,
       days,
-    ),
+    ).filter((a) => a.kind !== 'modify' || !a.skill || isYours(a.skill)), // (someone else's can be removed, not changed)
   }
 }
 
@@ -377,6 +385,7 @@ export async function improveSkill(name: string, days: number) {
   const v = await skillsView(days)
   const row = v.skills.find((s) => s.name === name),
     meta = v.installed.find((i) => i.name === name)
+  if (!isYours(name)) throw new Error(NOT_YOURS)
   const file = orgSkills().find((s) => s.name === name)?.file ?? (await skillFile(name))
   const text = file ? await import('node:fs/promises').then((f) => f.readFile(file, 'utf8')).catch(() => '') : ''
   const list = (
@@ -457,6 +466,16 @@ export async function removeSkill(name: string): Promise<string> {
   return `Moved to ${to.replace(homedir(), '~')}: move it back to restore it.`
 }
 
+/** Whether a skill may be judged and changed: one of yours, or one made in your organization. Someone else's is used as it is. */
+export function isYours(name: string) {
+  const org = orgSkills().find((s) => s.name === name)
+  if (org) return org.company
+  if (name.includes(':')) return false // a plugin's
+  const s = healthStore(),
+    from = Object.values(s.skills).filter((x) => x.name === name)
+  return !from.length || from.some((x) => yours(s.places.find((p) => p.key === x.place)))
+}
+
 const SCHEMA = {
   type: 'object',
   properties: {
@@ -498,13 +517,14 @@ export async function suggestSkills(days: number) {
     `Skills are instructions a coding agent loads for a kind of work (reviewing a PR, revising one, shipping a ticket).\n\n` +
     `How each skill did over ${days} days (score out of 100; finishing, no second run needed, little steering, no refused tools):\n` +
     v.skills
+      .filter((s) => isYours(s.name))
       .map(
         (s) => `- ${s.name}: ${s.runs} runs, score ${s.score}${s.reasons.length ? ` (${s.reasons.join('; ')})` : ''}`,
       )
       .join('\n') +
     `\n\nInstalled but unused: ${
       v.installed
-        .filter((i) => !v.skills.some((s) => s.name === i.name))
+        .filter((i) => isYours(i.name) && !v.skills.some((s) => s.name === i.name))
         .map((i) => i.name)
         .join(', ') || 'none'
     }\n\n` +

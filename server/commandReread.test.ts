@@ -24,6 +24,7 @@ test('the same version goes on, its plan without the steps about files that are 
   git('add', '-A')
   git('commit', '-qm', 'x')
   config.skillSources = [repo]
+  healthStore().owned[repo] = { owned: true, at: Date.now() }
   await sourceSkills()
   await checkAll(true)
   const s = healthStore()

@@ -64,7 +64,7 @@ import { dock } from '../next/dock/store.ts'
 import { Chip } from '../design/Chip.tsx'
 type Owner = Role | 'shared'
 
-type Row = SkillRow & { before: number; source: Source; tokens?: number; mode?: string }
+type Row = SkillRow & { before: number; source: Source; tokens?: number; mode?: string; others?: true }
 type View = {
   days: number
   runs: number
@@ -122,6 +122,7 @@ const idle = (i: Installed): Row => ({
   source: i.source,
   tokens: i.tokens,
   mode: i.mode,
+  others: i.others,
   before: 0,
   runs: 0,
   done: 0,
@@ -610,6 +611,9 @@ export function SkillsWorkspace({ toast }: { toast: Toast }) {
         skill: !change && (beside || pane === 'detail') ? cur?.name : undefined,
         change: change && { id: change.id, status: open?.status ?? 'ready', title: open?.title },
         source,
+        others: source
+          ? hv?.places.find((p) => p.key === source.key)?.owned === false
+          : !change && !!cur && (health.get(cur.name)?.yours === false || !!cur.others),
       },
       say,
       sendChange,
@@ -928,10 +932,11 @@ function SetOfSource({
           fit
           lead={lead}
           name={<h1 className="type-title truncate">{set?.label ?? source.name}</h1>}
-          sub={set ? `${set.skills} skills, read as one set` : undefined}
+          sub={set ? `${set.skills} skills${set.owned ? ', read as one set' : ''}` : undefined}
           primary={<SetPrimary set={set} />}
           tools={
-            set?.review && (
+            set?.owned &&
+            set.review && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -1233,7 +1238,9 @@ function Detail({
       {r.source === 'company' ? 'Turn off here' : 'Remove'}
     </Confirm>
   ) : undefined
-  const improveCard = (
+  const improveCard = r.others ? (
+    <p className="card p-4 text-small text-fg-3">Someone else’s skill: used as it is, never analysed.</p>
+  ) : (
     <Stack gap={3} className="card p-4">
       <Cluster gap={3}>
         <div className="min-w-60 flex-1">
@@ -1371,6 +1378,7 @@ function Detail({
       <SkillColumns
         d={hd.data}
         health={!!h}
+        yours={h?.yours ?? true}
         removed={h?.removed}
         versions={h?.versions}
         findings={h && h.counts.high + h.counts.medium + h.counts.low}

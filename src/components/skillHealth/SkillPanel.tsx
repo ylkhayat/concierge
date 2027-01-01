@@ -174,7 +174,7 @@ function Body({
       {d.held && (
         <p className="text-small text-fail-text">Held: no run uses it until you allow it. {d.held.why.join('; ')}.</p>
       )}
-      <Findings d={d} />
+      {d.yours && <Findings d={d} />}
       {copiesShown(d) && <Copies name={d.name} copies={d.copies} settle={d.settle} />}
       <Proposal d={d} owned={owned} />
       {p?.stale && <Stale d={d} />}
@@ -397,7 +397,13 @@ export function Proposal({ d, owned, head }: { d: HealthDetail; owned: boolean; 
           <Analysing name={d.name} since={run.since} />
         ) : // (no change yet: said on the line the analysis takes while it runs, so pressing Analyse moves nothing)
         !p ? (
-          head && <span className="text-small text-fg-3">No change proposed. Analyse asks a model for one.</span>
+          head && (
+            <span className="text-small text-fg-3">
+              {d.yours
+                ? 'No change proposed. Analyse asks a model for one.'
+                : 'Someone else’s skill: used as it is, never analysed. Fork it to change it.'}
+            </span>
+          )
         ) : (
           <span className="nums text-small text-fg-2">
             {p.origin === 'model' ? 'Analysed' : p.origin === 'copies' ? 'Newest copy' : 'Rules'} · {taken} of{' '}
@@ -450,7 +456,6 @@ export function Proposal({ d, owned, head }: { d: HealthDetail; owned: boolean; 
               Fork into ours
             </Confirm>
           )}
-          {!owned && d.findings.length > 0 && <Tell skillKey={key} />}
           {p?.status === 'pending' && <Button variant="ghost" size="sm" icon={X} act={skip} label="Skip this change" />}
         </span>
       </Cluster>
@@ -552,23 +557,6 @@ function Committed({
       )}
       <Why>{revert.error}</Why>
     </div>
-  )
-}
-
-function Tell({ skillKey }: { skillKey: string }) {
-  const tell = useHealthAct<string>('tell', { key: skillKey, confirm: true }, (url) => {
-    if (typeof url === 'string') window.open(url, '_blank', 'noopener')
-  })
-  return (
-    <Confirm
-      variant="ghost"
-      size="sm"
-      confirm="Open issue?"
-      detail="A prefilled issue opens on GitHub; you post it"
-      onConfirm={() => void tell.run()}
-    >
-      Tell the author
-    </Confirm>
   )
 }
 

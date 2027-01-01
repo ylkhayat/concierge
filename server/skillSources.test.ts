@@ -145,8 +145,9 @@ test("a source's commands and org-skills are checked like its skills, under that
     'org-skills/flag/SKILL.md': '---\ndescription: a flag\n---\nOrg.',
   })
   config.skillSources = [repo]
-  await fetchSourcesNow()
   const { healthStore } = await import('./skillHealthStore.ts')
+  healthStore().owned[repo] = { owned: true, at: Date.now() }
+  await fetchSourcesNow()
   const byName = new Map(Object.values(healthStore().skills).map((k) => [k.name, k]))
   const cmd = byName.get('globex-exec')
   assert.ok(cmd?.score, 'the command has scores')

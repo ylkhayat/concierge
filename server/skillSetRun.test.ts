@@ -33,6 +33,7 @@ test('a source is reviewed as a set, and a proposal is started as one change', a
   git('add', '-A')
   git('commit', '-qm', 'x')
   config.skillSources = [repo]
+  healthStore().owned[repo] = { owned: true, at: Date.now() }
   await sourceSkills()
   await checkAll(true)
   const s = healthStore()

@@ -3,6 +3,7 @@ import { useAct } from '../act.ts'
 import { Inline } from '../components/ActivityFeed.tsx'
 import { Badge } from '../design/Badge.tsx'
 import { Btn, Button } from '../design/Button.tsx'
+import { Dot } from '../design/Dot.tsx'
 import { Cluster } from '../design/layout/Cluster.tsx'
 import { Stack } from '../design/layout/Stack.tsx'
 import { Spinner } from '../design/Spinner.tsx'
@@ -110,6 +111,7 @@ export function ChallengePart({ p, say }: { p: Plan; say: (t: string) => unknown
               </Button>
             </Cluster>
           )}
+          {!c.told && !waits(c) && !!k.changes.length && <NotIn p={p} say={say} />}
         </Stack>
         {ABOUT.map((a) => (
           <Points
@@ -121,6 +123,32 @@ export function ChallengePart({ p, say }: { p: Plan; say: (t: string) => unknown
         <Points title="Nobody could check" points={k.open.map((x) => ({ x }))} />
       </Stack>
     </div>
+  )
+}
+
+/** Its changes are not in the plan yet: what they wait on (the planner at work, or your answers to it), else the button. */
+function NotIn({ p, say }: { p: Plan; say: (t: string) => unknown }) {
+  const n = p.asks?.length ?? 0
+  return (
+    <Cluster gap={2} className="min-h-ctl-sm text-small text-fg-2">
+      {p.busy ? <Spinner size="xs" /> : <Dot tone="wait" />}
+      <span>
+        {p.busy
+          ? 'The planner is at work. These are not in the plan yet.'
+          : n
+            ? `Not in the plan or its tickets yet. Answer the planner’s ${n === 1 ? 'question' : `${n} questions`} and it drafts them.`
+            : 'Not in the plan or its tickets yet.'}
+      </span>
+      {!p.busy && !n && (
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={() => void say('Change the plan from the challenge, as it is told above.')}
+        >
+          Draft them
+        </Button>
+      )}
+    </Cluster>
   )
 }
 

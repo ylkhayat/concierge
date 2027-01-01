@@ -25,7 +25,7 @@ const SAID: Record<string, [why: string, edit: string]> = {
 /** The page of the skill in this row; `whyOf` says why a rule is one. */
 export function skillDetail(
   row: Row,
-  place: { owned?: boolean } | undefined,
+  place: { owned?: boolean; kind?: string } | undefined,
   whyOf: (rule: string) => string,
 ): HealthDetail {
   const rules = [...new Set([row.top?.rule ?? '', ...Object.keys(SAID)])].filter((r) => SAID[r])
@@ -48,12 +48,14 @@ export function skillDetail(
     })
   const at = '2026-12-01T09:30:00.000Z',
     hash = `only-${row.name}`,
-    { score } = row
+    { score } = row,
+    yours = !!place && (!!place.owned || place.kind === 'mine')
   return {
     key: row.key,
     name: row.name,
     place: row.place,
     owned: !!place?.owned,
+    yours,
     tokens: row.tokens,
     hash,
     score: score && {
@@ -61,22 +63,25 @@ export function skillDetail(
       axes: AXES.map(([id, label, why], i) => ({ id, label, score: score.axes[i], why: why(row), rules: [] })),
     },
     // (a skill no check has scored yet has no version kept)
-    versions: score
-      ? [
-          {
-            n: 1,
-            hash,
-            commit: '4c1d7e0',
-            at,
-            seen: at,
-            from: 'first',
-            tokens: row.tokens,
-            overall: score.overall,
-            axes: Object.fromEntries(AXES.map(([id], i) => [id, score.axes[i]])) as Record<AxisId, number>,
-            proposals: [],
-          },
-        ]
-      : [],
+    versions:
+      score || !yours
+        ? [
+            {
+              n: 1,
+              hash,
+              commit: '4c1d7e0',
+              at,
+              seen: at,
+              from: 'first',
+              tokens: row.tokens,
+              overall: score?.overall, // (someone else's is never scored)
+              axes: score
+                ? (Object.fromEntries(AXES.map(([id], i) => [id, score.axes[i]])) as Record<AxisId, number>)
+                : {},
+              proposals: [],
+            },
+          ]
+        : [],
     files: [],
     findings,
     // nothing under way or waiting for it
@@ -85,7 +90,7 @@ export function skillDetail(
     analyseError: undefined,
     testing: undefined,
     testedNow: false,
-    analyse: { ok: true },
+    analyse: { ok: yours },
     change: undefined,
     held: undefined,
     patched: undefined,

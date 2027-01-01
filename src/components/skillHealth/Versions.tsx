@@ -62,6 +62,8 @@ export function Versions({ d }: { d: HealthDetail }) {
   )
 }
 
+/** How far a score moved (nothing when either version has none). */
+const moved = (from?: number, to?: number) => (from === undefined || to === undefined ? 0 : to - from)
 /** A signed change, coloured by whether it is better (`up`: higher is better). */
 function Delta({ n, up = true, fmt = String }: { n: number; up?: boolean; fmt?: (n: number) => string }) {
   if (!n) return null
@@ -111,18 +113,21 @@ function Spark({ vs, pick }: { vs: Version[]; pick?: Pick }) {
       hi = Math.max(...ys)
     return ys.map((y) => H - pad - ((y - lo) / (hi - lo || 1)) * (H - 2 * pad))
   }
-  const s = line(vs.map((v) => v.overall)),
-    t = line(vs.map((v) => v.tokens))
   const first = vs[0],
     last = vs[vs.length - 1]
+  // (someone else's skill is never scored: its tokens alone)
+  const s = vs.every((v) => v.overall !== undefined) && line(vs.map((v) => v.overall!)),
+    t = line(vs.map((v) => v.tokens))
   return (
     <Stack gap={1}>
       <div className="flex h-5 items-center gap-3 text-meta text-fg-3">
-        <span className="nums inline-flex items-center gap-1.5">
-          <span className="sk-key" data-k="score" />
-          Score <span className="text-fg-1">{first.overall}</span> → <span className="text-fg-1">{last.overall}</span>
-          <Delta n={last.overall - first.overall} />
-        </span>
+        {s && (
+          <span className="nums inline-flex items-center gap-1.5">
+            <span className="sk-key" data-k="score" />
+            Score <span className="text-fg-1">{first.overall}</span> → <span className="text-fg-1">{last.overall}</span>
+            <Delta n={moved(first.overall, last.overall)} />
+          </span>
+        )}
         <span className="nums inline-flex items-center gap-1.5">
           <span className="sk-key" data-k="tokens" />
           Tokens <span className="text-fg-1">{kTok(first.tokens)}</span> →{' '}
@@ -135,7 +140,7 @@ function Spark({ vs, pick }: { vs: Version[]; pick?: Pick }) {
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label="Score and tokens over the versions"
+        aria-label={s ? 'Score and tokens over the versions' : 'Tokens over the versions'}
       >
         <polyline
           points={t.map((y, k) => `${x(k)},${y}`).join(' ')}
@@ -145,13 +150,15 @@ function Spark({ vs, pick }: { vs: Version[]; pick?: Pick }) {
           strokeDasharray="3 2"
           vectorEffect="non-scaling-stroke"
         />
-        <polyline
-          points={s.map((y, k) => `${x(k)},${y}`).join(' ')}
-          fill="none"
-          stroke="var(--accent)"
-          strokeWidth={1.5}
-          vectorEffect="non-scaling-stroke"
-        />
+        {s && (
+          <polyline
+            points={s.map((y, k) => `${x(k)},${y}`).join(' ')}
+            fill="none"
+            stroke="var(--accent)"
+            strokeWidth={1.5}
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
         {vs.map((v, k) =>
           v.hash === pick?.from || v.hash === pick?.to ? (
             <line
@@ -238,7 +245,7 @@ function ComingNode({ c, prev }: { c: NonNullable<HealthDetail['coming']>; prev?
       <div className="sk-node-body">
         <div className="sk-node-line text-small">
           <span className="nums font-medium text-fg-2">v{c.n}</span>
-          {prev && c.overall !== undefined && <Delta n={c.overall - prev.overall} />}
+          {prev && c.overall !== undefined && <Delta n={moved(prev.overall, c.overall)} />}
           <span className="min-w-0 truncate text-fg-3">
             On{' '}
             {url ? (
@@ -286,7 +293,7 @@ function VersionNode({
       <div className="sk-node-body">
         <div className="sk-node-line text-small">
           <span className="nums font-medium text-fg-1">v{v.n}</span>
-          {prev && <Delta n={v.overall - prev.overall} />}
+          {prev && <Delta n={moved(prev.overall, v.overall)} />}
           <span className="min-w-0 truncate text-fg-2">
             {FROM[v.from]}
             {v.same ? <span className="text-fg-3"> · same as v{v.same}</span> : null}
@@ -350,13 +357,17 @@ export function Compare({ d, pick }: { d: HealthDetail; pick: Pick }) {
   }
   const rows: { label: string; from: string; to: string; delta: number; up?: boolean; fmt?: (n: number) => string }[] =
     [
-      ...AXES.map((x) => ({
-        label: x.label,
-        from: String(a.axes[x.id] ?? 0),
-        to: String(b.axes[x.id] ?? 0),
-        delta: (b.axes[x.id] ?? 0) - (a.axes[x.id] ?? 0),
-      })),
-      { label: 'Overall', from: String(a.overall), to: String(b.overall), delta: b.overall - a.overall },
+      ...(a.overall === undefined || b.overall === undefined
+        ? []
+        : [
+            ...AXES.map((x) => ({
+              label: x.label,
+              from: String(a.axes[x.id] ?? 0),
+              to: String(b.axes[x.id] ?? 0),
+              delta: (b.axes[x.id] ?? 0) - (a.axes[x.id] ?? 0),
+            })),
+            { label: 'Overall', from: String(a.overall), to: String(b.overall), delta: b.overall - a.overall },
+          ]),
       {
         label: 'Tokens a load',
         from: kTok(a.tokens),

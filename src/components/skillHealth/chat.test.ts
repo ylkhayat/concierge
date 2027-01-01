@@ -132,6 +132,16 @@ test('what the empty box says, per page', () => {
   assert.match(placeholderOf({ skill: 'revise' }), /^Ask about revise/)
   assert.match(placeholderOf({ change: { id: 'c1', status: 'ready' } }), /redraft/)
 })
+test('someone else’s skill or source is asked about, never changed; a source still syncs', () => {
+  const skill = { skill: 'tdd', others: true },
+    source = { source: { key: 'a-b', name: 'a/b' }, others: true }
+  assert.equal(placeholderOf(skill), 'Ask about tdd')
+  assert.equal(placeholderOf(source), 'Ask about a/b')
+  assert.match((wordsAsk('shorten its first steps', skill) as { error: string }).error, /someone else/)
+  assert.match((wordsAsk('shorten every skill', source) as { error: string }).error, /someone else/)
+  assert.deepEqual(wordsAsk('sync it now', source), { kind: 'sync', source: 'a-b' })
+  assert.deepEqual(commandAsk('/change split crit', skill), { kind: 'draft', instruction: 'split crit' })
+})
 test('a draft is said, written, then opened on Skills (after the move, when typed elsewhere); an error is said', async () => {
   const said: string[] = []
   let moved = 0

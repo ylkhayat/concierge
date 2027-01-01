@@ -50,11 +50,13 @@ export function ScoresSection({ d }: { d?: HealthDetail }) {
 
 /**
  * The skill's page body : its sections in three columns (see the file's head). `health`: a check reads
- * this skill (an organization's has no health: its usage and the model's suggestions, `improve`, alone).
+ * this skill (an organization's has no health: its usage and the model's suggestions, `improve`, alone). `yours`: it is
+ * judged and changed; someone else's has its usage, its versions and a fork, no score, finding or Analyse.
  */
 export function SkillColumns({
   d,
   health,
+  yours = true,
   removed,
   usage,
   improve,
@@ -63,6 +65,7 @@ export function SkillColumns({
 }: {
   d?: HealthDetail
   health: boolean
+  yours?: boolean
   /** how many versions the list says it has: their room is kept while the page loads */
   versions?: number
   /** how many findings the list says it has: their room too */
@@ -75,12 +78,12 @@ export function SkillColumns({
   return (
     <div className="sk-cols" data-loading={d ? undefined : ''}>
       <div className="sk-col" data-col="info">
-        {health && <ScoresSection d={d} />}
+        {health && yours && <ScoresSection d={d} />}
         {usage}
-        {health && <MoneySection d={d} />}
+        {health && yours && <MoneySection d={d} />}
       </div>
       <div className="sk-col" data-col="main">
-        {health && <ChangeSection d={d} removed={removed} />}
+        {health && <ChangeSection d={d} yours={yours} removed={removed} />}
         {improve}
         {health && d && <CompareSection d={d} pick={v.pick} />}
       </div>
@@ -93,12 +96,14 @@ export function SkillColumns({
               {d && <Timeline d={d} pick={v.pick} onPick={v.on} />}
             </Slot>
           </section>
-          <section className="card" data-late="">
-            <SectionLabel count={d?.findings?.length}>Findings</SectionLabel>
-            <Slot state={d ? 'ready' : 'loading'} loading={<FindingsRoom n={findings} />}>
-              {d && <FindingRows d={d} />}
-            </Slot>
-          </section>
+          {yours && (
+            <section className="card" data-late="">
+              <SectionLabel count={d?.findings?.length}>Findings</SectionLabel>
+              <Slot state={d ? 'ready' : 'loading'} loading={<FindingsRoom n={findings} />}>
+                {d && <FindingRows d={d} />}
+              </Slot>
+            </section>
+          )}
         </div>
       )}
     </div>
@@ -109,12 +114,12 @@ export function SkillColumns({
  * What to decide: Analyse in the header (always there, on the skill as it reads now), then the change waiting (its
  * actions, then its plan, its levers or its edits), or why there is none.
  */
-function ChangeSection({ d, removed }: { d?: HealthDetail; removed?: boolean }) {
+function ChangeSection({ d, yours, removed }: { d?: HealthDetail; yours: boolean; removed?: boolean }) {
   const p = d?.proposal
   const reviewable = !!p && p.status === 'pending' && !p.stale && p.hunks.some((h) => h.tag !== 'keep')
   return (
     <Stack as="section" gap={2} className="card" data-late={d ? undefined : 'main'} data-sk-change="">
-      <SectionLabel end={<AnalyseButton d={d} />}>Change</SectionLabel>
+      <SectionLabel end={yours && <AnalyseButton d={d} />}>Change</SectionLabel>
       {/* (only the state shown takes room: a change may be one line or a whole review, and views.css draws this part
           when it is read wherever something stands under it) */}
       <Slot hold={false} state={d ? 'ready' : 'loading'} rows={3} size="sm">

@@ -91,16 +91,6 @@ SET_REVIEW.proposals.push(
     instruction: 'Remove these skills, each in its own edit so one can be kept: draw-blueprint, plan-stacks.',
   },
 )
-const setsMock = healthMock.view.places
-  .filter((p) => p.kind === 'source')
-  .map((p, i) => ({
-    place: p.key,
-    label: p.label,
-    owned: !!p.owned,
-    skills: healthMock.view.skills.filter((k) => k.place === p.key).length,
-    reviewing: false,
-    ...(i === 0 && { review: { ...SET_REVIEW, place: p.key, at: new Date(Date.now() - 2 * 3600_000).toISOString() } }),
-  }))
 // the change waiting on ship-tickets was tried on three of its past runs, and one came out worse (server/skillEval.ts)
 {
   const d = healthMock.details['ylkhayat-skills/ship-tickets']
@@ -143,8 +133,36 @@ healthMock.view.held.push({
   hash: 'x',
   why: ['It merges a pull request; Concierge never merges for an agent'],
 })
+const setsMock = healthMock.view.places
+  .filter((p) => p.kind === 'source')
+  .map((p, i) => ({
+    place: p.key,
+    label: p.label,
+    owned: !!p.owned,
+    skills: healthMock.view.skills.filter((k) => k.place === p.key).length,
+    reviewing: false,
+    ...(i === 0 && { review: { ...SET_REVIEW, place: p.key, at: new Date(Date.now() - 2 * 3600_000).toISOString() } }),
+  }))
 healthMock.view.removed.push('stack-tour')
 for (const r of healthMock.view.skills) if (r.name === 'stack-tour') r.removed = true
+// someone else's skill is used as it is (skillHealthStore.ts yours): no score, no change, no finding but what it breaks here
+{
+  const mine = new Map(healthMock.view.places.map((p) => [p.key, p.owned || p.kind === 'mine']))
+  for (const r of healthMock.view.skills) {
+    r.yours = !!mine.get(r.place)
+    if (r.yours) continue
+    delete r.score
+    delete r.proposal
+    r.counts = { high: r.held ? 1 : 0, medium: 0, low: 0 }
+    if (!r.held) delete r.top
+  }
+  for (const d of Object.values(healthMock.details)) {
+    d.yours = !!mine.get(d.place)
+    if (d.yours) continue
+    Object.assign(d, { score: undefined, proposal: undefined, findings: [], analyse: { ok: false } })
+    d.versions = d.versions.map((v) => ({ ...v, overall: undefined, axes: {} }))
+  }
+}
 const mockIdea = {
   id: 'i1',
   title: 'Let teams pause a plan',
@@ -913,6 +931,8 @@ let challengeAsked // one started from the plan's menu
 const CHALLENGES = {
   challenging: { state: 'running', at: '2026-12-20T10:00:00Z', tries: 1 },
   challenged,
+  // its changes wait for your answers to the planner
+  notin: { ...challenged, told: false, took: undefined },
   rethink: {
     ...challenged,
     told: false,
@@ -3528,7 +3548,7 @@ const mock = http
       for (let t = 600; t <= PLAN_RUN_MS + 200; t += 600) setTimeout(() => stale('/plans/p1', '/plans'), t)
       return json(res, withRun(planP1()))
     }
-    // ?mock=challenging, challenged, rethink: its challenge (server/planChallenge.ts), under way and done
+    // ?mock=challenging, challenged, notin, rethink: its challenge (server/planChallenge.ts), under way and done
     if (req.method === 'POST' && p.startsWith('/plans/p1/challenge')) {
       challengeAsked = p.endsWith('/skip') ? undefined : { ...CHALLENGES.challenging, asked: true }
       return json(res, { ...withRun(planP1()), challenge: challengeAsked })

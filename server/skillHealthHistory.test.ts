@@ -1,6 +1,7 @@
 // A check keeps each skill's versions with their text and scores; a skill that changes upstream makes its pending
 // proposal stale (said on the version it was made for) and gets a new one. A plugin's skill, read from a scratch home.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,30 +11,37 @@ const home = mkdtempSync(join(tmpdir(), 'skill-history-'))
 process.env.HOME = home
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'skill-history-state-'))
 process.env.XDG_CONFIG_HOME = mkdtempSync(join(tmpdir(), 'skill-history-config-'))
-const plugin = join(home, 'plugin')
-mkdirSync(join(home, '.claude', 'plugins'), { recursive: true })
-writeFileSync(
-  join(home, '.claude', 'plugins', 'installed_plugins.json'),
-  JSON.stringify({ plugins: { 'p@m': [{ installPath: plugin, version: '1.0.0' }] } }),
-)
-const write = (body: string) => {
-  mkdirSync(join(plugin, 'skills', 'x'), { recursive: true })
-  writeFileSync(join(plugin, 'skills', 'x', 'SKILL.md'), `---\nname: x\ndescription: Does x.\n---\n${body}`)
+const repo = mkdtempSync(join(tmpdir(), 'skill-history-src-'))
+const git = (...a: string[]) =>
+  execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }).trim()
+git('init', '-q', '-b', 'main')
+/** The source of yours, its skill x with this text, as the next check reads it. */
+const write = async (body: string) => {
+  mkdirSync(join(repo, 'skills', 'x'), { recursive: true })
+  writeFileSync(join(repo, 'skills', 'x', 'SKILL.md'), `---\nname: x\ndescription: Does x.\n---\n${body}`)
+  git('add', '-A')
+  git('commit', '-qm', 'x')
+  await fetchSourcesNow()
 }
+const { config } = await import('./config.ts')
+config.skillSources = [repo]
+const { fetchSourcesNow } = await import('./setup.ts')
 const { checkAll, healthDetail, healthView, versionOf } = await import('./skillHealthRun.ts')
 const { healthStore } = await import('./skillHealthStore.ts')
-const KEY = 'plugin:p@m/x'
+healthStore().owned[repo] = { owned: true, at: Date.now() }
+const keyNow = () => Object.keys(healthStore().skills).find((k) => k.endsWith('/x'))!
 const DUP =
   'Every item lands in exactly one place, and the steer outranks what the agents said about it in their notes.'
 
 test('versions, scores, and a proposal that goes stale when the skill changes', async () => {
-  write(`Do x.\n\n${DUP}\n${DUP}\n`)
+  await write(`Do x.\n\n${DUP}\n${DUP}\n`)
   await checkAll(true)
-  const s = healthStore()
+  const s = healthStore(),
+    KEY = keyNow()
   const v1 = s.versions[KEY]
   assert.equal(v1.length, 1)
   assert.equal(v1[0].from, 'first')
-  assert.equal(v1[0].commit, '1.0.0')
+  assert.equal(v1[0].commit, git('rev-parse', 'HEAD'))
   const p1 = s.proposals[KEY]
   assert.ok(p1, 'a proposal')
   assert.equal(p1.skillHash, v1[0].hash)
@@ -44,7 +52,7 @@ test('versions, scores, and a proposal that goes stale when the skill changes', 
   assert.equal(row.versions, 1)
 
   // upstream changes it (still with a repeat): v2, the first proposal stale on v1, a new one on v2
-  write(`Do x, now differently.\n\n${DUP}\n${DUP}\n`)
+  await write(`Do x, now differently.\n\n${DUP}\n${DUP}\n`)
   await checkAll(true)
   const v = s.versions[KEY]
   assert.equal(v.length, 2)
@@ -63,7 +71,7 @@ test('versions, scores, and a proposal that goes stale when the skill changes', 
   assert.ok(d.files[0].after.length < d.files[0].before.length)
 
   // back to the first text: a new version that says it is the same as v1
-  write(`Do x.\n\n${DUP}\n${DUP}\n`)
+  await write(`Do x.\n\n${DUP}\n${DUP}\n`)
   await checkAll(true)
   assert.equal(s.versions[KEY][2].same, 1)
 })

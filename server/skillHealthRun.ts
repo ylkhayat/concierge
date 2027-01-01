@@ -43,6 +43,8 @@ import {
   type Proposal,
   type SkillHealth,
   type Store,
+  yours,
+  NOT_YOURS,
 } from './skillHealthStore.ts'
 import { applySkillLayers, patched, removedSkills } from './skillOverride.ts'
 import { withGrant } from './publish.ts'
@@ -348,7 +350,7 @@ export function checkAll(force = false): Promise<void> {
   return running
 }
 
-const READING = 'commands with their references, generated ones apart' // changed when a check reads skills differently: every one read again
+const READING = 'commands with their references, generated ones apart, those of others for safety only' // changed when a check reads skills differently: every one read again
 async function runCheck(force: boolean, s: Store = healthStore()) {
   let ps = await places(s)
   // your copies of an owned source's skills settled first (skillCopies.ts): what is read below is what then runs
@@ -376,7 +378,7 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
     if (
       !force &&
       hit &&
-      Object.values(hit).every((x) => (x as SkillHealth & { ctx?: string }).ctx === ctxKey && x.score)
+      Object.values(hit).every((x) => (x as SkillHealth & { ctx?: string }).ctx === ctxKey && (x.score || !yours(p)))
     ) {
       Object.assign(skills, hit)
       continue
@@ -386,7 +388,9 @@ async function runCheck(force: boolean, s: Store = healthStore()) {
     const out: Record<string, SkillHealth> = {}
     for (const d of mine) {
       const key = `${p.key}/${d.name}`
-      const findings = checkSkill(d, { all, installed, contracts: CONTRACTS })
+      const findings = checkSkill(d, { all, installed, contracts: CONTRACTS }).filter(
+        (f) => yours(p) || RISKY.has(f.rule),
+      )
       const prev = s.skills[key]
       const hash = skillHashOf(d.files)
       if (prev && prev.hash !== hash) findings.unshift(...contractCheck(prev.contracts, d))
@@ -472,7 +476,7 @@ function versionAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
       const key = `${p.key}/${d.name}`
       const sk = s.skills[key]
       if (!sk) continue
-      sk.score = scoreSkill(d, sk.findings)
+      if (yours(p)) sk.score = scoreSkill(d, sk.findings)
       if (d.file && d.files.length > 1) rereadCommand(key, sk, d, s)
       // a landed change across skills names the version it made, as an approved proposal does
       const mine = [
@@ -484,7 +488,7 @@ function versionAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
         { hash: sk.hash, commit: p.commit, tokens: sk.tokens, score: sk.score, at },
         mine,
       )
-      s.versions[key] = r.list
+      s.versions[key] = yours(p) ? r.list : r.list.map((v) => ({ ...v, overall: undefined, axes: {} }))
       if (r.changed) saveBlob(sk.hash, blobOf(d.files))
     }
   // a skill gone from every source keeps its history, said as removed upstream, for 90 days
@@ -534,8 +538,13 @@ const afterOf = (d: SkillDoc, p: Pick<Proposal, 'hunks'>, s: Store) =>
 
 /** For every skill with mechanical hunks: its pending proposal (kept as it is while the skill is the same). */
 function proposeAll(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
+  // what the checks proposed for a skill that isn't yours goes (an analysis was paid for: it stays, in case GitHub only
+  // said for a while that a source of yours isn't)
+  for (const [k, pr] of Object.entries(s.proposals))
+    if (pr.status === 'pending' && pr.origin !== 'model' && ps.some((p) => p.key === pr.place && !yours(p)))
+      delete s.proposals[k]
   for (const p of ps) {
-    if (p.kind === 'mine') continue
+    if (p.kind === 'mine' || !yours(p)) continue
     for (const d of docs.get(p.key) ?? []) {
       const key = `${p.key}/${d.name}`
       const sk = s.skills[key]
@@ -663,8 +672,7 @@ async function copiesOf(ps: Place[], docs: Map<string, SkillDoc[]>, s: Store) {
     // generated: its newest text is where the tool writes it, and reaches the source from there
     if (ps.some((p) => s.skills[`${p.key}/${d.name}`]?.generated)) continue
     const ownedPlace = ps.find((p) => p.owned && (docs.get(p.key) ?? []).some((x) => x.name === d.name))
-    const target =
-      ownedPlace ?? ps.find((p) => p.kind !== 'plugin' && (docs.get(p.key) ?? []).some((x) => x.name === d.name))
+    const target = ownedPlace ?? ps.find((p) => yours(p) && (docs.get(p.key) ?? []).some((x) => x.name === d.name))
     // settled on its own (skillCopies.ts: linked, or its edits out as a PR): no finding, nothing waits on you
     const settled = settledCopy(d.name, s)
     if (settled && settled.fate !== 'blocked') continue
@@ -781,6 +789,12 @@ export function canAnalyse(
     return { ok: false, why: 'Its pull request is still open: Analyse again once it lands' }
   return { ok: true }
 }
+/** The same, for a skill as it is now: only ever one of yours. */
+export function mayAnalyse(key: string, s: Store = healthStore()): { ok: boolean; why?: string } {
+  const sk = s.skills[key]
+  if (sk && !yours(s.places.find((p) => p.key === sk.place))) return { ok: false, why: NOT_YOURS }
+  return canAnalyse(s.proposals[key], sk?.hash, sk?.generated)
+}
 /** The committed change of a skill: its proposal, or the one a newer proposal took the place of. */
 export const committedOf = (key: string, s: Store = healthStore()) => {
   const p = s.proposals[key]
@@ -805,7 +819,7 @@ export function mayWish(key: string, s: Store = healthStore()) {
   if (!s.skills[key]) throw new Error('This skill is not checked yet: Check for updates first')
   if (analysing.has(key) && analysing.get(key) === undefined)
     throw new Error('It is being analysed now: ask again when that is done')
-  const may = canAnalyse(s.proposals[key], s.skills[key].hash, s.skills[key].generated)
+  const may = mayAnalyse(key, s)
   if (!may.ok) throw new Error(may.why)
 }
 
@@ -815,7 +829,7 @@ export function mayWish(key: string, s: Store = healthStore()) {
  */
 export async function analyse(key: string, s: Store = healthStore(), wish = '') {
   if (analysing.has(key) && analysing.get(key) === undefined) return
-  const may = canAnalyse(s.proposals[key], s.skills[key]?.hash, s.skills[key]?.generated)
+  const may = mayAnalyse(key, s)
   if (!may.ok) throw new Error(may.why)
   analysing.set(key, undefined)
   analysedSince.set(key, new Date().toISOString())
@@ -1401,22 +1415,6 @@ export async function fork(key: string, to?: string, s: Store = healthStore()) {
   return { ...c, repo: ghRepo(target.url) }
 }
 
-/** A prefilled issue for the skill's author, its address only: you open it, after you confirmed. */
-export function tellAuthor(key: string, s: Store = healthStore()) {
-  const sk = s.skills[key]
-  const place = s.places.find((x) => x.key === sk?.place)
-  const repo = place?.url && ghRepo(place.url)
-  if (!sk || !repo) throw new Error('Only a skill from a GitHub source has an author to tell')
-  const body = [
-    `Concierge's skill checks found these in \`${sk.name}\`:`,
-    '',
-    ...sk.findings
-      .slice(0, 20)
-      .map((f) => `- **${f.rule}** \`${f.file}:${f.lines.join('-')}\`: ${f.why} Suggested: ${f.edit}`),
-  ].join('\n')
-  return `https://github.com/${repo}/issues/new?${new URLSearchParams({ title: `${sk.name}: ${sk.findings.length} skill check findings`, body: body.slice(0, 6000) })}`
-}
-
 /**
  * Diverged copies, past what settles on its own (skillCopies.ts, every check): `settle` runs that now (a copy that could
  * not settle, after you committed what held it), `tidy` moves the stale copies of a skill no source of yours has out of
@@ -1502,6 +1500,7 @@ export function healthView(s: Store = healthStore()) {
           key: sk.key,
           name: sk.name,
           place: sk.place,
+          yours: yours(s.places.find((x) => x.key === sk.place)),
           ...(sk.file && { command: true }),
           ...(sk.local && { local: true }),
           // yours, tracked in a checkout: named by the source of that repository when it is one (its name), else the repo
@@ -1616,7 +1615,8 @@ export async function healthDetail(key: string, s: Store = healthStore()) {
       )),
     ...changeState(sk, committedOf(key, s), s.versions[key] ?? []),
     // Analyse: offered on the text as it reads now, whatever became of the last change (but an open PR's)
-    analyse: canAnalyse(p, sk.hash, sk.generated),
+    analyse: mayAnalyse(key, s),
+    yours: yours(place),
     ...comingOfChange(key, sk, s),
     change: changeOf(key, s),
     held: s.held[sk.name]?.place === sk.place ? s.held[sk.name] : undefined,

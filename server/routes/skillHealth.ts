@@ -20,7 +20,6 @@ import {
   revert,
   versionOf,
   settleCopies,
-  tellAuthor,
   undoStep,
   whenChecked,
   whenHealthChanges,
@@ -157,10 +156,6 @@ export function skillHealthRoutes(app: App) {
   act('/skills/health/fork', (b) => {
     if (b.confirm !== true) throw new Error('Confirm first: this opens a pull request on a source of yours')
     return fork(String(b.key), b.to)
-  })
-  act('/skills/health/tell', (b) => {
-    if (b.confirm !== true) throw new Error('Confirm first: this opens an issue on the author’s repository')
-    return tellAuthor(String(b.key))
   })
   act('/skills/health/hold', async (b) => {
     if (b.action === 'allow') return allowHeld(String(b.name))

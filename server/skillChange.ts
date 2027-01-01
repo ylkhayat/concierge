@@ -17,7 +17,7 @@ import { CONTRACTS } from './skillContracts.ts'
 import { checkSkill, hashOf, loadTokens, type SkillFile } from './skillHealth.ts'
 import { carried, claim, fateNow, type Probe } from './skillLanding.ts'
 import { editDir } from './skillHealthRun.ts'
-import { healthStore, saveHealth, type Place, type Store } from './skillHealthStore.ts'
+import { healthStore, saveHealth, yours, type Place, type Store } from './skillHealthStore.ts'
 import { scoreSkill } from './skillScore.ts'
 import { allowNewSkills, commitFiles, defaultBranch, editClone, tryRun } from './skillCommit.ts'
 import {
@@ -489,7 +489,9 @@ export function startChange(
   const instruction = b.instruction?.trim()
   if (!instruction) throw new Error('Say what to change')
   const asked = b.sources?.length ? b.sources : pickSources(instruction, b.focus, s)
-  const sources = [...new Set(asked)].filter((k) => s.places.some((p) => p.key === k && p.kind === 'source'))
+  const sources = [...new Set(asked)].filter((k) =>
+    s.places.some((p) => p.key === k && p.kind === 'source' && yours(p)),
+  )
   if (!sources.length) throw new Error('Pick a source to change')
   const id = randomUUID().slice(0, 8)
   const c: Change = {

@@ -13,6 +13,7 @@ export type Here = {
   skill?: string
   change?: { id: string; status: string; title?: string }
   source?: { key: string; name: string }
+  others?: boolean // the skill or source is someone else's: asked about, never changed
 }
 export type Ask =
   | { kind: 'draft'; instruction: string; focus?: string; sources?: string[] }
@@ -23,13 +24,16 @@ export type Ask =
 /** "sync it now", "check for updates": the source's sync (the Check for updates action), not a change */
 const SYNC = /^(sync|resync|fetch|update|check for updates)(\s+(it|now|the source))*[.!]?$/i
 
+const SAY_OTHERS = 'It is someone else’s: fork it into yours to change it'
 const SAY_CHANGE = 'Say the change after it, for example “/change move everything about crit into its own skill”'
 /** `/change <words>`, on any page: a draft (from the skill open on Skills), or why not. Not the command: undefined. */
 export function commandAsk(text: string, here?: Here): Ask | { error: string } | undefined {
   const m = /^\/change(?:\s+([\s\S]*))?$/i.exec(text.trim())
   if (!m) return undefined
   const w = (m[1] ?? '').trim()
-  return w ? { kind: 'draft', instruction: w, ...(here?.skill && { focus: here.skill }) } : { error: SAY_CHANGE }
+  return w
+    ? { kind: 'draft', instruction: w, ...(here?.skill && !here.others && { focus: here.skill }) }
+    : { error: SAY_CHANGE }
 }
 
 /** Words that reach past the skill open: another skill made or named, several, a source. (`names`: the skills there are.) */
@@ -58,9 +62,11 @@ export function wordsAsk(text: string, here?: Here, names?: string[]): Ask | { e
   if (here?.source) {
     if (SYNC.test(t)) return { kind: 'sync', source: here.source.key }
     if (!instructs(t)) return undefined
+    if (here.others) return { error: SAY_OTHERS }
     return { kind: 'draft', instruction: t, sources: [here.source.key] }
   }
   if (!instructs(t)) return undefined
+  if (here?.others) return { error: SAY_OTHERS }
   if (here?.skill && !wide(t, here.skill, names)) return { kind: 'edit', skill: here.skill, wish: t }
   return { kind: 'draft', instruction: t, ...(here?.skill && { focus: here.skill }) }
 }
@@ -85,11 +91,13 @@ export const placeholderOf = (here?: Here) =>
     ? 'Drafting: a note for the redraft once it is in'
     : here?.change && here.change.status !== 'committed'
       ? 'A note for the redraft: “keep the examples in review-pr”'
-      : here?.skill
-        ? `Ask about ${here.skill}, or change it: “shorten its first steps”`
-        : here?.source
-          ? `Ask about ${here.source.name}, or change it: “move everything about crit into its own skill”`
-          : 'Ask about your skills, or change them: “move everything about crit into its own skill”'
+      : here?.others && (here.skill ?? here.source)
+        ? `Ask about ${here.skill ?? here.source!.name}`
+        : here?.skill
+          ? `Ask about ${here.skill}, or change it: “shorten its first steps”`
+          : here?.source
+            ? `Ask about ${here.source.name}, or change it: “move everything about crit into its own skill”`
+            : 'Ask about your skills, or change them: “move everything about crit into its own skill”'
 
 export const suggestOf = (here?: Here): Suggest[] =>
   !here?.change && !here?.skill && here?.source
@@ -101,12 +109,16 @@ export const suggestOf = (here?: Here): Suggest[] =>
           hint: 'the assistant reads it',
           fill: `? what changed upstream in ${here.source.name}`,
         },
-        {
-          id: 'source-move',
-          label: 'Move a skill here',
-          hint: `a change, in ${here.source.name} only`,
-          fill: `move into ${here.source.name}: `,
-        },
+        ...(here.others
+          ? []
+          : [
+              {
+                id: 'source-move',
+                label: 'Move a skill here',
+                hint: `a change, in ${here.source.name} only`,
+                fill: `move into ${here.source.name}: `,
+              },
+            ]),
       ]
     : here?.change && here.change.status !== 'committed'
       ? [
@@ -118,31 +130,33 @@ export const suggestOf = (here?: Here): Suggest[] =>
           },
           { id: 'redraft-leave', label: 'Leave a skill alone', hint: 'a note for the redraft', fill: 'leave out ' },
         ]
-      : [
-          ...(here?.skill
-            ? [
-                {
-                  id: 'ask-weak',
-                  label: 'What holds it back',
-                  hint: 'shown on the page',
-                  fill: 'what holds its score back?',
-                },
-                {
-                  id: 'ask-cost',
-                  label: 'Where its money goes',
-                  hint: 'shown on the page',
-                  fill: 'where does its money go?',
-                },
-              ]
-            : []),
-          {
-            id: 'change-split',
-            label: 'Split out a part',
-            hint: 'into a skill of its own',
-            fill: here?.skill ? `move the part of ${here.skill} about ` : 'move everything about ',
-          },
-          { id: 'change-shorten', label: 'Shorten', hint: 'fewer tokens a load', fill: 'shorten ' },
-        ]
+      : here?.skill && here.others
+        ? []
+        : [
+            ...(here?.skill
+              ? [
+                  {
+                    id: 'ask-weak',
+                    label: 'What holds it back',
+                    hint: 'shown on the page',
+                    fill: 'what holds its score back?',
+                  },
+                  {
+                    id: 'ask-cost',
+                    label: 'Where its money goes',
+                    hint: 'shown on the page',
+                    fill: 'where does its money go?',
+                  },
+                ]
+              : []),
+            {
+              id: 'change-split',
+              label: 'Split out a part',
+              hint: 'into a skill of its own',
+              fill: here?.skill ? `move the part of ${here.skill} about ` : 'move everything about ',
+            },
+            { id: 'change-shorten', label: 'Shorten', hint: 'fewer tokens a load', fill: 'shorten ' },
+          ]
 
 /** A change to open on Skills once it is drafted: the view takes it when it shows (it may be another page's command). */
 let wanted: string | undefined

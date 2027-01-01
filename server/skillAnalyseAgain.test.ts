@@ -8,20 +8,14 @@ import { join } from 'node:path'
 
 const home = mkdtempSync(join(tmpdir(), 'skill-again-'))
 process.env.HOME = home
-const plugin = join(home, 'plugin')
-mkdirSync(join(home, '.claude', 'plugins'), { recursive: true })
+mkdirSync(join(home, '.claude', 'skills', 'x'), { recursive: true })
 writeFileSync(
-  join(home, '.claude', 'plugins', 'installed_plugins.json'),
-  JSON.stringify({ plugins: { 'p@m': [{ installPath: plugin, version: '1.0.0' }] } }),
-)
-mkdirSync(join(plugin, 'skills', 'x'), { recursive: true })
-writeFileSync(
-  join(plugin, 'skills', 'x', 'SKILL.md'),
+  join(home, '.claude', 'skills', 'x', 'SKILL.md'),
   '---\nname: x\ndescription: Does x.\n---\nDo x.\nRead every file in the repository before you start.\nWrite the summary.\n',
 )
 const { analyse, canAnalyse, checkAll, healthDetail, useAnalyseAsk } = await import('./skillHealthRun.ts')
 const { healthStore } = await import('./skillHealthStore.ts')
-const KEY = 'plugin:p@m/x'
+const KEY = 'mine/x'
 
 test('Analyse is offered after a change landed; its plan takes the Change, the landed change is kept aside', async () => {
   await checkAll(true)
