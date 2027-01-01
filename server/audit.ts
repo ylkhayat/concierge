@@ -21,6 +21,7 @@ export type Finding = {
     | 'run-no-process'
     | 'open-record'
     | 'unseen-trouble'
+    | 'lost-helpers'
   key: string
   what: string
   fix?:
@@ -30,6 +31,7 @@ export type Finding = {
     | { kind: 'resume-plan'; plan: string }
     | { kind: 'pick-up'; run: string }
     | { kind: 'end-record'; record: string }
+    | { kind: 'drop-helpers'; run: string }
 }
 
 type Holder = { state: string; closed?: boolean }
@@ -51,6 +53,8 @@ export type Facts = {
   runs?: { key: string; bareMs: number }[]
   /** each Run record still open (runRecord.ts) with nothing at work behind it (run/records.ts looseRecords) */
   records?: { id: string; key?: string; task: string; title: string }[]
+  /** each stack's run that ended giving PRs to helpers, and none of them was ever started (a restart in between) */
+  unhelped?: { id: string }[]
   /** each run (a PR's id, or exec:<run>) that failed, asks or stopped responding, on open work that is yours to deal with,
    *  and the heading of the Inbox its work is under (none: it is nowhere) */
   trouble?: { key: string; work: string; how: 'failed' | 'asks' | 'silent'; group?: GroupName }[]
@@ -104,6 +108,14 @@ export function audit(f: Facts, now = Date.now()): Finding[] {
       key: r.key ?? r.id,
       what: `The record of a run (${r.task}: ${r.title}) is still open, but the run is gone`,
       fix: { kind: 'end-record', record: r.id },
+    })
+  // a stack's agent that waits for helpers nobody started: it reads as not through, so nothing offers to go on
+  for (const r of f.unhelped ?? [])
+    out.push({
+      rule: 'lost-helpers',
+      key: `exec:${r.id}`,
+      what: 'It gave pull requests to helpers, and none of them was started: it can be continued',
+      fix: { kind: 'drop-helpers', run: r.id },
     })
   // a run that failed, asks you something or stopped responding, whose work is under no heading of the Inbox that is
   // yours to act on: nothing else tells you, so nobody would ever deal with it

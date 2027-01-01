@@ -46,7 +46,7 @@ import { publishWhenDone } from '../publish.ts'
 import { endWatch, once } from './alertsFeed.ts'
 import { planOf } from './drive.ts'
 import { branchRuns } from './drivers.ts'
-import { driveKey } from './handoff.ts'
+import { driveKey, driveOf } from './handoff.ts'
 import { ticketsOf } from './linked.ts'
 import { rerequestReviews } from './logins.ts'
 import { pr } from './scopeView.ts'
@@ -119,6 +119,17 @@ export const auditFacts = (): AuditFacts => ({
   // (only on the machine that may write the state: elsewhere a run's process is on another machine's side)
   runs: fleet.mayWrite() ? bareRuns() : [],
   records: fleet.mayWrite() ? looseRecords() : [],
+  unhelped: !fleet.mayWrite()
+    ? []
+    : Object.values(state.execs).filter(
+        (r) =>
+          r.helpers?.length &&
+          r.state === 'done' &&
+          driveOf(r.ids[0]) === r &&
+          Date.now() - Date.parse(r.endedAt ?? '') > 120_000 &&
+          !state.goes?.[`exec:${r.id}`] &&
+          !Object.values(state.execs).some((x) => x.helps && x.parent === `exec:${r.id}`),
+      ),
   trouble: troubleNow(),
   // per branch, not per whole Work: each of your open PRs with its tickets' runs and its stack's run. Tickets of one
   // stack built at the same time, each by its own run on its own branch, are one Work with several runs by design.
@@ -169,6 +180,9 @@ export async function auditTick() {
       }
     } else if (f.fix?.kind === 'cancel-run') {
       cancelExec(f.fix.run)
+      changed = true
+    } else if (f.fix?.kind === 'drop-helpers') {
+      delete state.execs[f.fix.run]?.helpers
       changed = true
     } else if (f.fix?.kind === 'pick-up' && !(await pickUpBare(f.fix.run))) continue // it ended meanwhile, or its process is back
     note(where, {

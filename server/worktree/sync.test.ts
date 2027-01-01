@@ -387,6 +387,15 @@ test('killed in the middle: started again from what it was, with every commit', 
   assert.equal(wt('sync', w).code, 0)
   assert.deepEqual(own(w, 'b'), ['clash', 'k4', 'k3', 'k2', 'k1'])
   assert.equal(git(w, 'status', '--porcelain'), '?? open.ts')
+  // its git outlived it: waited for, never worked over
+  assert.equal(git(w, 'for-each-ref', 'refs/concierge/kept'), '') // (through: what was kept on the way is gone)
+  const slow = execFileSync('sh', ['-c', 'sleep 3 >/dev/null 2>&1 & echo $!'], { encoding: 'utf8' })
+  writeFileSync(join(dir, 'concierge-git'), slow)
+  const was = { ref: 'origin/b', tip: git(w, 'rev-parse', 'origin/b'), before: git(w, 'rev-parse', 'HEAD') }
+  writeFileSync(at, JSON.stringify({ ...was, work: was.before, index: '', stopped: [], learned: [], pid: 999999 }))
+  const from = Date.now()
+  assert.equal(wt('sync', w).code, 0)
+  assert.ok(Date.now() - from > 1000)
   // one that is at work is left to it
   writeFileSync(at, JSON.stringify({ stopped: [], pid: process.pid }))
   assert.match(wt('sync', w).err, /under way/)
@@ -457,6 +466,40 @@ test('the default branch takes no fixes; a worktree another run has now is left 
     assert.match(wt('done', w).err, /another run's now/)
     assert.equal(wt('submit', w).code, 1)
     assert.equal(readFileSync(lease, 'utf8'), held)
+  } finally {
+    delete process.env.AS
+  }
+})
+
+test('a picture in conflict after one settled by hand: asked about, never dropped; what was settled is kept over a kill', async () => {
+  const { clone, wt, elsewhere, take } = stack('picture')
+  git(elsewhere, 'checkout', '-q', 'b')
+  put(elsewhere, 'i.png', '\0one')
+  git(elsewhere, 'push', '-q', 'origin', 'b')
+  const w = take('origin/b')
+  put(w, 'b.ts', 'mine\nkeep\n', 'text')
+  put(w, 'i.png', '\0mine', 'my image')
+  put(elsewhere, 'b.ts', 'theirs\nkeep\n')
+  put(elsewhere, 'i.png', '\0theirs')
+  git(elsewhere, 'push', '-q', 'origin', 'b')
+  assert.equal(wt('sync', w).code, 3)
+  writeFileSync(join(w, 'b.ts'), 'both\nkeep\n')
+  git(w, 'add', 'b.ts')
+  spawnSync('git', ['-c', 'core.editor=true', 'rebase', '--continue'], { cwd: w })
+  assert.match(wt('submit', w).err, /"my image" conflicts/)
+  writeFileSync(join(w, 'i.png'), '\0both')
+  assert.equal(wt('submit', w).code, 0)
+  assert.deepEqual(await handed(clone), ['b: text, my image'])
+})
+
+test('the next turn of the same run has the same worktree', () => {
+  const { wt, take } = stack('turns')
+  process.env.AS = 'octo_repo_7.aaaa'
+  try {
+    const w = take('origin/b')
+    put(w, 'x.ts', 'x\n', 'fix')
+    process.env.AS = 'octo_repo_7.bbbb'
+    assert.equal(wt('submit', w).code, 0)
   } finally {
     delete process.env.AS
   }

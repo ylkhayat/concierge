@@ -44,7 +44,10 @@ const say = (s: string) => process.stdout.write(`${s}\n`),
 
 export function open(path: string) {
   const run = (args: string[], env?: NodeJS.ProcessEnv) => {
-    const r = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
+    const all = ['-c', 'core.hooksPath=/dev/null', ...args]
+    // what moves the worktree says which process it is: it may outlive this one, and nothing is done over it (cutOff)
+    const moves = pidFile && ['rebase', 'reset', 'add', 'commit', 'read-tree'].includes(args[0])
+    const r = spawnSync(moves ? 'sh' : 'git', moves ? ['-c', 'echo $$ > "$0"; exec git "$@"', pidFile, ...all] : all, {
       cwd: top,
       encoding: 'utf8',
       maxBuffer: 1 << 30,
@@ -52,7 +55,8 @@ export function open(path: string) {
     })
     return { ok: r.status === 0, out: r.stdout ?? '', err: (r.stderr || r.error?.message || '').trim() }
   }
-  let top = path
+  let top = path,
+    pidFile = ''
   let who: NodeJS.ProcessEnv = {}
   const git = (...args: string[]) => {
     const r = run(args)
@@ -67,8 +71,10 @@ export function open(path: string) {
     who = { GIT_COMMITTER_NAME: 'Concierge', GIT_COMMITTER_EMAIL: 'concierge@localhost' }
   const dir = git('rev-parse', '--absolute-git-dir'),
     common = git('rev-parse', '--path-format=absolute', '--git-common-dir')
+  pidFile = join(dir, 'concierge-git')
   const at = join(dir, 'concierge-sync.json'),
     mark = join(dir, 'concierge-mark') // the name of this worktree's mark: taken out when it is given back (pool.ts)
+  const settling = `refs/concierge/kept/settling-${basename(dirname(top))}-${basename(top)}`
   const state = (): State | undefined => (existsSync(at) ? JSON.parse(readFileSync(at, 'utf8')) : undefined)
   const keep = (s: State) => writeFileSync(at, JSON.stringify({ ...s, pid: process.pid }))
   const midway = () => existsSync(join(dir, 'rebase-merge'))
@@ -207,7 +213,8 @@ export function open(path: string) {
       const sides = [x[2], x[3]].filter((b) => b !== undefined),
         was = went ? undefined : before.get(path)
       return (
-        leftover(read(path)?.toString(), sides.map(blob)) || (was ? hash(read(path)) === was.was : sides.length < 2)
+        leftover(read(path)?.toString(), sides.map(blob)) ||
+        (was ? hash(read(path)) === was.was : sides.length < 2 || run(['hash-object', '--', path]).out.trim() === x[2])
       )
     })
     if (went && open.length) stop(s, new Map(open))
@@ -230,6 +237,13 @@ export function open(path: string) {
       }
     if (still.size) git('add', '-A', '--', ...still.keys())
     git('add', '-u') // what else was changed to settle them
+    // kept until the sync is through: one killed on the way starts again, and a hand's work is not to be done twice
+    const as = { GIT_AUTHOR_NAME: 'Concierge', GIT_AUTHOR_EMAIL: 'concierge@localhost' }
+    const now = run(
+      ['commit-tree', git('write-tree'), '-p', 'HEAD', '-m', 'concierge-wt: settled so far'],
+      as,
+    ).out.trim()
+    if (now) git('update-ref', settling, now)
     s.stopped = []
     keep(s)
   }
@@ -269,17 +283,28 @@ export function open(path: string) {
     rmSync(at, { force: true })
   }
 
-  /** A sync that was killed: its last git may still be running, and its lock may be left. */
+  /** A sync that was killed: its last git may still be at work, and its lock may be left. */
   function cutOff(s: State) {
-    let alive = false
-    try {
-      alive = s.pid !== process.pid && process.kill(s.pid, 0)
-    } catch {} // (gone)
-    if (alive && Date.now() - statSync(at).mtimeMs < 30 * 60_000)
-      throw new Stop(2, 'concierge-wt: a sync of this worktree is under way: wait for it to end')
-    const now = () => `${run(['rev-parse', 'HEAD']).out} ${existsSync(join(dir, 'index.lock'))} ${midway()}`
-    for (let i = 0, was = ''; i < 20 && was !== now(); i++) {
-      was = now()
+    // (a number this old may be another program's by now)
+    const alive = (pid: number, file: string) => {
+      if (!pid || pid === process.pid || Date.now() - statSync(file).mtimeMs > 30 * 60_000) return false
+      try {
+        // (ended, and nobody collected it: a container's first process may not)
+        if (/\) Z /.test(readFileSync(`/proc/${pid}/stat`, 'utf8'))) return false
+      } catch {} // (no /proc here, or it is gone)
+      try {
+        return process.kill(pid, 0)
+      } catch (e) {
+        return (e as NodeJS.ErrnoException).code === 'EPERM'
+      }
+    }
+    const busy = new Stop(
+      2,
+      'concierge-wt: a sync of this worktree is under way: wait for it to end, then run this again',
+    )
+    if (alive(s.pid, at)) throw busy
+    for (let i = 0; existsSync(pidFile) && alive(Number(readFileSync(pidFile, 'utf8')), pidFile); i++) {
+      if (i > 60) throw busy
       spawnSync('sleep', ['1'])
     }
     rmSync(join(dir, 'index.lock'), { force: true })
@@ -288,6 +313,7 @@ export function open(path: string) {
   function finish(s: State) {
     reopen()
     clean(s)
+    if (s.met) run(['update-ref', '-d', settling])
     const f = leaseFile(),
       l = lease()
     if (f && l?.ref === s.ref) writeFileSync(f, `${[l.run, l.ref, s.tip, l.rest].join(' ').trim()}\n`)
@@ -311,6 +337,10 @@ export function open(path: string) {
       }
       // git may have a commit down as done that it never put on: from the start again, not on from there
       back(s)
+      if (s.met && has('rev-parse', '-q', '--verify', settling))
+        warn(
+          `concierge-wt: the sync before this one was cut off, so it starts again; what you had settled is in ${settling} (git show ${settling}:<file>)`,
+        )
     } else if (s) {
       // it was finished or given up with git itself, or cut off before or after the rebase
       reopen()

@@ -58,12 +58,14 @@ theirs() {
   f="$(dirname "$top")/.leases/$(basename "$top")"
   [ -n "$CONCIERGE_RUN" ] && [ -f "$f" ] || return 1
   holder=$(cut -d" " -f1 "$f")
-  case "$holder" in "$CONCIERGE_RUN"|pid-*) return 1 ;; esac
+  # (a run's next turn is the same run: its name without the part each launch makes new, gate.ts gateEnv)
+  case "$holder" in pid-*) return 1 ;; esac
+  [ "\${holder%.*}" != "\${CONCIERGE_RUN%.*}" ] || return 1
   alive "$holder" "$f"
 }
 case "$1" in sync|submit|done)
   at=.; for a in "$@"; do case "$a" in sync|submit|done|-*) ;; *) at="$a" ;; esac; done
-  if theirs "$at"; then echo "concierge-wt: $at is another run's now, and was left alone" >&2; [ "$1" = done ]; exit; fi ;;
+  if theirs "$at"; then echo "concierge-wt: $at is another run's now, and was left alone. If you took it in an earlier turn: take one with concierge-wt <ref> and cherry-pick your commits from it" >&2; [ "$1" = done ]; exit; fi ;;
 esac
 if [ "$1" = sync ] || [ "$1" = submit ]; then exec '${process.execPath}' --disable-warning=ExperimentalWarning '${join(import.meta.dirname, 'sync.ts')}' "$@"; fi
 common=$(cd "$(git rev-parse --git-common-dir)" && pwd)

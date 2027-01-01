@@ -529,6 +529,20 @@ export function sendReply(p: Pr, msg: string, said = msg): string | undefined {
     const sent = tell(`exec:${sr.id}`, about, continueExec(sr))
     if (sent !== 'idle') return sent
   }
+  // helpers are on other PRs of its stack: its agent takes these words now, or it and a run of this PR's own would
+  // both be on it once that agent is woken
+  const drive = !p.closed && p.job?.state !== 'running' && helpersOf(p).length ? driveOf(driveKey(p)) : undefined
+  if (drive) {
+    const about = `About #${p.number} (${p.head}), from the person: ${msg}\n\n(Your helpers are still at work on ${helpersOf(
+      p,
+    )
+      .map((r) => `#${r.helps}`)
+      .join(', ')}: leave those PRs to them, you are told when they are through.)`
+    if (resumeRun(drive, drive.ids, about, { label: 'Your reply', said })) {
+      rememberSaid(`pr:${p.id}`, msg)
+      return 'started'
+    }
+  }
   if (p.closed) {
     // what tickets handed over to it left open was about this PR (its builds, its merge): done with it, not carried on
     carriedTo(p, true)

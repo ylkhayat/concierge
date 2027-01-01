@@ -220,3 +220,11 @@ test('a run that failed, asks or is silent, and is under no heading of the Inbox
     ],
   )
 })
+
+test('a stack agent that waits for helpers nobody started is let go on', () => {
+  const none = { goes: {}, watches: {}, replies: {}, holder: () => undefined, running: () => false, sides: [] }
+  assert.deepEqual(
+    audit({ ...none, unhelped: [{ id: 'r1' }] }).map((f) => [f.rule, f.key, f.fix]),
+    [['lost-helpers', 'exec:r1', { kind: 'drop-helpers', run: 'r1' }]],
+  )
+})
