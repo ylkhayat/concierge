@@ -156,13 +156,26 @@ export async function solveAhead(
       kind: 'event',
       text: `Settling ${now.length} of ${clashes.length} conflict${clashes.length === 1 ? '' : 's'} at the same time: ${now.map((c) => `#${c.number} ${c.files.map((f) => basename(f)).join(', ')}`).join('; ')}`,
     })
+    // made one after the other: git reads every worktree of the repository as it makes one, and fails on one half made
+    const made = new Map<Clash, string | Error>()
+    for (const [i, c] of now.entries()) {
+      const wt = `${dir}-ahead-${i}`
+      const add = run('git', ['worktree', 'add', '-q', '-f', '--detach', wt, c.onto], { cwd: dir })
+      made.set(
+        c,
+        await add.then(
+          () => wt,
+          (e: Error) => e,
+        ),
+      )
+    }
     let settled = 0
     await Promise.all(
-      now.map(async (c, i) => {
+      now.map(async (c) => {
         tried.add(id(c))
-        const wt = `${dir}-ahead-${i}`
+        const wt = made.get(c)!
         try {
-          await run('git', ['worktree', 'add', '-q', '-f', '--detach', wt, c.onto], { cwd: dir })
+          if (typeof wt !== 'string') throw wt
           // (it stops on the conflict, which is what it is for)
           await run('git', ['-c', 'core.hooksPath=/dev/null', 'cherry-pick', '-n', c.sha!], { cwd: wt }).catch(() => {})
           if ((await unmerged(wt)).size) await settle(wt, c)
@@ -170,11 +183,11 @@ export async function solveAhead(
         } catch (e) {
           const why = (e as Error).message.split('\n')[0]
           log({ kind: 'event', text: `#${c.number}: not settled ahead (${why}); the rebase will stop on it` })
-        } finally {
-          await run('git', ['worktree', 'remove', '--force', wt], { cwd: dir }).catch(() => {})
         }
       }),
     )
+    for (const wt of made.values())
+      if (typeof wt === 'string') await run('git', ['worktree', 'remove', '--force', wt], { cwd: dir }).catch(() => {})
     if (!settled) return // (stopped, or out of budget)
   }
 }

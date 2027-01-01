@@ -415,7 +415,9 @@ test('taken past a stop with git itself: the next conflict is a stop too, and gi
   put(elsewhere, 'z.ts', 'theirs\n')
   git(elsewhere, 'push', '-q', 'origin', 'b')
   const on = (x: string, ...args: string[]) =>
-    spawnSync('git', ['-c', 'core.editor=true', 'rebase', ...args], { cwd: x, encoding: 'utf8' })
+    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.editor=true', 'rebase', ...args], {
+      cwd: x,
+    })
   // given up, twice over: nothing is remembered from it
   assert.equal(wt('sync', w).code, 3)
   on(w, '--abort')
@@ -485,7 +487,9 @@ test('a picture in conflict after one settled by hand: asked about, never droppe
   assert.equal(wt('sync', w).code, 3)
   writeFileSync(join(w, 'b.ts'), 'both\nkeep\n')
   git(w, 'add', 'b.ts')
-  spawnSync('git', ['-c', 'core.editor=true', 'rebase', '--continue'], { cwd: w })
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.editor=true', 'rebase', '--continue'], {
+    cwd: w,
+  })
   assert.match(wt('submit', w).err, /"my image" conflicts/)
   writeFileSync(join(w, 'i.png'), '\0both')
   assert.equal(wt('submit', w).code, 0)

@@ -153,7 +153,8 @@ if [ -e "$slot/.git" ]; then
 else
   rmdir "$slot" 2>/dev/null || true
   g -C "$main" worktree prune
-  g -C "$main" worktree add -q -f --detach "$slot" "$sha"
+  # (two made at one moment, and git may fail one of them: made again)
+  n=0; until g -C "$main" worktree add -q -f --detach "$slot" "$sha"; do n=$((n+1)); [ $n -lt 4 ] || exit 1; sleep 1; done
   cd "$slot"
 fi
 # its packages: installed once, again only when the lockfile changed (pnpm links them from the shared store)
