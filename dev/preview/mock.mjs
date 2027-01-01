@@ -955,7 +955,20 @@ const json = (res, v, code = 200) => {
 // what changed is said to every open page, as the server does (live.ts stale): the pages showing it read it again
 const pages = new Set()
 let STATUS = process.env.MOCK_STATUS
+// the account the agents run on (the meter over You): MOCK_STATUS=degraded: one standing in, its session nearly used up
+const accountNow = () => ({
+  id: 'claude',
+  label: 'Personal',
+  kind: 'claude',
+  windows: {
+    five: { used: STATUS === 'degraded' ? 0.96 : 0.41, resetsAt: Math.round(Date.now() / 1000) + 7200 },
+    seven: { used: 0.33, resetsAt: Math.round(Date.now() / 1000) + 4 * 86400 },
+    at: new Date().toISOString(),
+  },
+  ...(STATUS === 'degraded' && { standingInFor: 'Work', why: 'at its limit' }),
+})
 const healthOf = () => ({
+  now: accountNow(),
   spentToday: STATUS === 'degraded' ? 18.4 : 6.1,
   settings: { maxJobs: 4, dailyBudgetUsd: 20 },
   lastPollAt: new Date(Date.now() - 95e3).toISOString(),
@@ -1678,6 +1691,7 @@ const mock = http
       )
         ev('health', {
           ...PUBLISH(),
+          now: accountNow(),
           spentToday: 0.8,
           settings: { dailyBudgetUsd: null },
           spendDays: [6, 5, 4, 3, 2, 1, 0].map((n) => ({

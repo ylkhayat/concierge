@@ -1,0 +1,43 @@
+// Over You, on the rail and the sidebar: the account your agents run on, how much of its session is used, what today
+// cost (accountMeter.ts). Its place is kept before the first numbers are in. Pressed, it lists the session, the week and
+// the day, each opening its page in Settings.
+import { Menu } from '../../design/Menu.tsx'
+import { Meter } from '../../design/Meter.tsx'
+import { TONE } from '../../design/tone.ts'
+import { useHealthOf } from '../../live.ts'
+import { accountMeter } from './accountMeter.ts'
+
+/** None until the server said it (an older server never does). */
+export const useAccountMeter = () => useHealthOf((h) => (h.now ? accountMeter(h) : undefined))
+
+export function AccountMeter({ side, open }: { side: boolean; open: (page: 'accounts' | 'spend') => void }) {
+  const m = useAccountMeter()
+  if (!m) return <div aria-hidden className="account-meter" />
+  return (
+    <Menu
+      variant="ghost"
+      label={m.says}
+      tip={m.says}
+      tipSide={side ? 'top' : 'right'}
+      side={side ? 'top' : 'right'}
+      align="end"
+      items={[
+        { heading: `Agents run on ${m.account}` },
+        ...m.lines.map((l) => ({
+          id: l.id,
+          label: l.label,
+          hint: l.hint,
+          onSelect: () => open(l.id === 'today' ? 'spend' : 'accounts'),
+        })),
+      ]}
+      className="nav-item account-meter"
+    >
+      <span className="nav-name">{m.account}</span>
+      <span data-spent className={m.spentTone === 'accent' ? '' : TONE[m.spentTone].text}>
+        {m.spent}
+      </span>
+      <Meter label="Used" value={m.used ?? 0} max={1} tone={m.tone} size="sm" />
+      <span data-share>{m.share}</span>
+    </Menu>
+  )
+}

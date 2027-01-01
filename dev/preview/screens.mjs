@@ -129,6 +129,7 @@ export const SCREENS = [
   ['inbox', 'inbox-skill-news', '/inbox?mock=skillnews', 'developer', [{ there: 'li', says: 'is held' }]],
   // a machine that does not answer, a newer version out: a dot on you, why beside it where the rail has names, and the
   // way to put it right in the menu (in a narrow window, which has no rail, in More)
+  ['shell', 'rail-account', '/inbox', 'developer', [{ there: '.account-meter', says: 'Personal' }], [2560]],
   ['shell', 'rail-me-dot', '/inbox?mock=down', 'developer', [{ there: '.nav-why', says: 'Machine down' }], [2560]],
   ['shell', 'rail-me-dot-update', '/inbox?mock=behind', 'developer', [{ there: '.nav-why', says: 'Update' }], [2560]],
   [

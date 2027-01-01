@@ -74,6 +74,7 @@ export function ShellBoot() {
               </span>
             ))}
             <span className="flex-1" />
+            <span className="account-meter" />
             <span className="nav-item">
               <NavParts label="You">
                 <span className="avatar" />

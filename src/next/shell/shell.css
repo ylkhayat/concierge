@@ -389,6 +389,30 @@
   height: 36px;
 }
 
+/* the account in use: its share, the bar, what today cost, one under the other; in the sidebar two lines, the name with
+   the cost and the bar with the share. The same height with nothing to say yet */
+.account-meter {
+  display: grid;
+  flex: none;
+  align-content: center;
+  justify-items: center;
+  gap: var(--s-05);
+  width: 44px;
+  height: 44px;
+  font-size: var(--fs-micro);
+  line-height: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.account-meter > [data-share] {
+  order: -1;
+}
+.account-meter > [data-spent] {
+  order: 1;
+}
+.account-meter > [role='meter'] {
+  width: 28px;
+}
+
 /* ── The sidebar (ultra): the same places with their names, 232px, rows of 28px ──────────────────────────────────── */
 .rail[data-side] {
   align-items: stretch;
@@ -471,6 +495,25 @@
 .rail[data-side] .status-slot {
   place-items: stretch;
   height: var(--ctl-md);
+}
+.rail[data-side] .account-meter {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  justify-items: stretch;
+  height: 44px;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-micro);
+}
+.rail[data-side] .account-meter > .nav-name {
+  font-size: var(--fs-small);
+}
+.rail[data-side] .account-meter > span:not(.nav-name) {
+  order: 0;
+  text-align: right;
+}
+.rail[data-side] .account-meter > [role='meter'] {
+  width: 100%;
 }
 .side-head {
   display: flex;

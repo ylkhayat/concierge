@@ -14,26 +14,27 @@ import { startUsage } from './kit/usage.ts'
 // `*Live` parts (./live.tsx).
 import {
   Activity as Pulse,
+  AlertTriangle,
   ArrowUpCircle,
   Check,
   CircleDot,
-  GitPullRequest,
   ClipboardList,
   Component,
+  Gauge,
+  GitPullRequest,
   Inbox as InboxIcon,
   Layers,
   LayoutGrid,
   Library,
   Map as MapIcon,
+  Moon,
   Network,
   RefreshCw,
+  Server,
   Settings2,
+  Sun,
   SwatchBook,
   type LucideIcon,
-  AlertTriangle,
-  Moon,
-  Server,
-  Sun,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Toaster } from 'sonner'
@@ -92,6 +93,7 @@ import { asItem, BottomBar, NavParts, Rail, type Place } from './shell/Rail.tsx'
 import { ShellBoot } from './shell/Boot.tsx'
 import { kindOfId, pathOf, routeOf, type Dest, type Kind, type Route } from './shell/route.ts'
 import { useNotifier } from './shell/notify.ts'
+import { AccountMeter, useAccountMeter } from './shell/AccountMeter.tsx'
 import { fixOf, meWordOf, StatusSlot, useUpdate } from './shell/Status.tsx'
 import { useArrangement, useMedia } from './shell/useArrangement.ts'
 import { usePaneFocus } from './work/paneFocus.ts'
@@ -689,6 +691,7 @@ export function NextApp() {
   const onMe = meWordOf(update)
   const { scope, several } = useScope()
   // You: who, then the three settings that are chosen in place (segmented rows: the menu stays open), then the ways out
+  const meter = useAccountMeter()
   const youItems: MenuItem[] = [
     { heading: `${me?.name ?? me?.login ?? 'You'} · Concierge ${label(VERSION)}` },
     {
@@ -728,6 +731,19 @@ export function NextApp() {
             hint: away.has(r) ? 'Not on this machine' : held[r] ? 'No machine can work on it now' : undefined,
             onSelect: () => pickRepo(r),
           })),
+        ]
+      : []),
+    // the meter over You on the rail; without a rail it is a row here
+    ...(meter && arr === 'narrow'
+      ? [
+          { separator: true as const },
+          {
+            id: 'account',
+            label: meter.account,
+            hint: meter.used === undefined ? `${meter.spent} today` : `${meter.share} used, ${meter.spent} today`,
+            icon: Gauge,
+            onSelect: () => setSettingsOpen('accounts'),
+          },
         ]
       : []),
     { separator: true as const },
@@ -939,6 +955,7 @@ export function NextApp() {
             foot={
               <>
                 <StatusSlot up={update} side={sidebar} />
+                <AccountMeter side={sidebar} open={setSettingsOpen} />
                 <Menu
                   variant="ghost"
                   label={`${myName}: ${onMe ? `${onMe}, ` : ''}the theme, the level and Settings`}
