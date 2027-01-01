@@ -14,7 +14,7 @@ import { continueExec } from './answers.ts'
 import { type PrView, baseViews } from './core.ts'
 import { answered, driveKey, holdWords } from './handoff.ts'
 import { posting, publishing, treeChain } from './selfCheck.ts'
-import { driveStack, sendReply, stackRunOf } from './stackMoves.ts'
+import { driveStack, helpersOf, sendReply, stackRunOf } from './stackMoves.ts'
 
 // you clicked included: it gets its turn as it ends), it gets its next step: a revise (which in a stack fixes in the same
 // run), a fix round for what it classed as fix, a retry after a failure. It stops where only you can go on: a decision it
@@ -150,6 +150,7 @@ function startWhatMay() {
     // a stack: one engine, its pass. PR runs beside it wrote a state of their own that the pass's then overwrote, and
     // asked to push or post, which they can't (CLAUDE.md "One pass"). Single PRs keep their own runs below
     if (treeChain(head).length > 1) {
+      if (helpersOf(head).length) continue // its agent is woken when they are through: no second one beside them
       if (plan.start.length && !ticketBusy(driveKey(head))) {
         for (const { id } of plan.start) dv[id].runs++ // the cap (side.ts driveStepOf) ends it if the pass changes nothing
         void driveStack(

@@ -13,7 +13,7 @@ import { providerFor, spawnAgent, tokensOf } from '../providers.ts'
 import { bus, children, parseLine } from '../runner.ts'
 import { addSpend, save } from '../store.ts'
 import { sideBySide, type Clash } from './conflicts.ts'
-import { keyOf, marked, recall, remember, stagesOf } from './settled.ts'
+import { around, keysOf, leftover, recall, remember, stagesOf, type Stages } from './settled.ts'
 
 const run = promisify(execFile)
 // Docker's file sharing on a Mac reports inode and ctime inconsistently, so git takes a clean file for a changed one
@@ -62,11 +62,12 @@ export async function resolveConflicts(
   log: Log,
   agent: (dir: string, feedId: string, log: Log) => Promise<void> = byAgent,
 ) {
-  const files = await unmerged(dir)
+  const files = await unmerged(dir),
+    keys = keysOf(files)
   const add = (paths: string[]) => run('git', ['--literal-pathspecs', 'add', '-A', '--', ...paths], { cwd: dir })
   const known: string[] = []
-  for (const [path, stages] of files) {
-    const was = recall(memory, keyOf(path, stages))
+  for (const path of [...files.keys()]) {
+    const was = recall(memory, keys.get(path))
     if (!was) continue
     await writeFile(join(dir, path), was)
     known.push(path)
@@ -76,43 +77,55 @@ export async function resolveConflicts(
     await add(known)
     log({ kind: 'event', text: `Settled the way the same conflict was before, no agent asked: ${known.join(', ')}` })
   }
-  const locks = [...files.keys()].filter((f) => LOCKS[basename(f)])
-  for (const f of locks) {
-    await run('git', ['checkout', '--ours', '--', f], { cwd: dir }).catch(() => {}) // (deleted below: made anew)
-    files.delete(f)
-  }
-  if (locks.length) await add(locks)
-  if (files.size) {
-    log({ kind: 'text', text: `Conflicts in ${[...files.keys()].join(', ')}: the agent is resolving them` })
+  /** These by the agent. Remembered when they are the whole answer: nothing else was changed for it. */
+  const ask = async (open: Map<string, Stages>) => {
+    const paths = [...open.keys()],
+      was = around(dir, paths)
+    log({ kind: 'text', text: `Conflicts in ${paths.join(', ')}: the agent is resolving them` })
     await agent(dir, feedId, log)
-    const text = new Map<string, Buffer>()
-    for (const path of files.keys())
-      await readFile(join(dir, path))
-        .then((b) => text.set(path, b))
-        .catch(() => {}) // (deleted)
-    const bad = [...text].filter(([, b]) => marked(b)).map(([p]) => p)
+    const text = new Map<string, Buffer>(),
+      bad: string[] = []
+    for (const [path, x] of open) {
+      const now = await readFile(join(dir, path)).catch(() => undefined) // (deleted)
+      if (!now) continue
+      text.set(path, now)
+      const sides = await Promise.all(
+        [x[2], x[3]].filter((b) => b !== undefined).map((b) => run('git', ['cat-file', 'blob', b], { cwd: dir })),
+      )
+      const had = sides.map((r) => r.stdout)
+      if (leftover(now.toString(), had)) bad.push(path)
+    }
     if (bad.length) throw new Error(`conflict markers were left in ${bad.join(', ')}; nothing was pushed`)
+    if (around(dir, paths) !== was) return
     for (const [path, b] of text) {
-      const key = keyOf(path, files.get(path))
+      const key = keys.get(path)
       if (key) remember(memory, key, b)
     }
   }
-  for (const f of locks) {
+  const locks = new Map([...files].filter(([f]) => LOCKS[basename(f)]))
+  for (const f of locks.keys()) {
+    await run('git', ['checkout', '--ours', '--', f], { cwd: dir }).catch(() => {}) // (deleted below: made anew)
+    files.delete(f)
+  }
+  if (locks.size) await add([...locks.keys()])
+  if (files.size) await ask(files)
+  for (const [f, stages] of locks) {
     const [cmd, ...args] = LOCKS[basename(f)]
     log({ kind: 'event', text: `${f} is made again from its package.json, not merged` })
-    await run(cmd, args, {
-      cwd: join(dir, dirname(f)),
-      timeout: 300_000,
-      env: { ...process.env, CI: '1' },
-    }).catch((e: Error & { stderr?: string }) => {
-      const why = String(e.stderr || e.message)
-        .trim()
-        .split('\n')
-        .slice(-2)
-        .join(' ')
-      throw new Error(`${f} could not be made again (${cmd}): ${why}; nothing was pushed`)
-    })
-    await add([f])
+    try {
+      await run(cmd, args, { cwd: join(dir, dirname(f)), timeout: 300_000, env: { ...process.env, CI: '1' } })
+      await add([f])
+    } catch (e) {
+      // (offline, a version that is nowhere): in conflict again, for the agent
+      const why = String((e as { stderr?: string }).stderr || (e as Error).message)
+      log({
+        kind: 'event',
+        text: `${f} could not be made again (${cmd}): ${why.trim().split('\n').slice(-2).join(' ')}`,
+      })
+      await run('git', ['checkout', '--merge', '--', f], { cwd: dir })
+      await ask(new Map([[f, stages]]))
+      await add([f])
+    }
   }
 }
 
@@ -131,7 +144,7 @@ export async function solveAhead(
   settle: (wt: string, c: Clash) => Promise<void>,
 ) {
   const tried = new Set<string>()
-  const id = (c: Clash) => `${c.sha} ${c.onto}`
+  const id = (c: Clash) => `${c.sha} ${c.files.join(' ')}` // once each, settled or not: the rebase is there for the rest
   for (let round = 0; ; round++) {
     const clashes = (await look()).filter((c) => c.sha && !tried.has(id(c)))
     const now = sideBySide(clashes)
@@ -143,6 +156,7 @@ export async function solveAhead(
       kind: 'event',
       text: `Settling ${now.length} of ${clashes.length} conflict${clashes.length === 1 ? '' : 's'} at the same time: ${now.map((c) => `#${c.number} ${c.files.map((f) => basename(f)).join(', ')}`).join('; ')}`,
     })
+    let settled = 0
     await Promise.all(
       now.map(async (c, i) => {
         tried.add(id(c))
@@ -152,6 +166,7 @@ export async function solveAhead(
           // (it stops on the conflict, which is what it is for)
           await run('git', ['-c', 'core.hooksPath=/dev/null', 'cherry-pick', '-n', c.sha!], { cwd: wt }).catch(() => {})
           if ((await unmerged(wt)).size) await settle(wt, c)
+          settled++
         } catch (e) {
           const why = (e as Error).message.split('\n')[0]
           log({ kind: 'event', text: `#${c.number}: not settled ahead (${why}); the rebase will stop on it` })
@@ -160,6 +175,7 @@ export async function solveAhead(
         }
       }),
     )
+    if (!settled) return // (stopped, or out of budget)
   }
 }
 

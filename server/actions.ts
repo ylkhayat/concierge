@@ -3,7 +3,7 @@
 import { ciAsk } from './ci.ts'
 import { checkedOut, missingError, missingFor, reviewIn } from './setup.ts'
 import { execFile, spawn } from 'node:child_process'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, statSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -1252,7 +1252,8 @@ async function foreseen(dir: string, stack: StackRef[]): Promise<Clash[]> {
     dir,
   ).catch(() => '')
   const key = `${dir}#${stack[0].number}`,
-    sig = [tips, ...fixes.flat().map((f) => f.id)].join(' ')
+    learned = statSync(join(dir, '.git', 'concierge-settled'), { throwIfNoEntry: false })?.mtimeMs, // one more settled
+    sig = [tips, learned, ...fixes.flat().map((f) => f.id)].join(' ')
   const was = looked.get(key)
   if (was?.sig === sig) return was.clashes
   const clashes = await rehearse(dir, stack, {

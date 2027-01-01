@@ -32,8 +32,9 @@ toward it.
   over another. A sync writes down what was there before it starts, so `--undo` is exact and a stop loses nothing.
 - **A conflict is looked for before it is met, and settled the cheapest way**: the whole stack is put together in memory with
   every waiting fix in place (`conflicts.ts rehearse`, about a second for 20 PRs), which names every conflict at the lowest
-  PR where it starts; a PR says so before Publish. Settling goes: the same conflict settled before (the same file between
-  the same three versions, `settled.ts`; never git's rerere, which goes by lines and answers for the wrong file), a
+  PR where it starts; a PR says so before Publish. Settling goes: the same conflict settled before (the same files, each
+  between the same three versions, and nothing else changed for it, `settled.ts`; never git's rerere, which goes by lines
+  and answers for the wrong file), a
   lockfile made again, then an agent; those in different files at the same time (`resolve.ts solveAhead`), and the rebase
   goes past them.
 - **A big stack is worked on by many machines**: its agent lists `helpers` (one PR each) in its closing block and ends its

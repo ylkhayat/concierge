@@ -449,6 +449,10 @@ export async function driveStack(
     driveOf(key) &&
       STOPPED.has(driveOf(key)!.state) &&
       `Your last run on this stack was stopped before it finished; this is the same conversation. ${SUBAGENTS_RESUME}`,
+    helpersOf(p).length &&
+      `Helpers are at work on ${helpersOf(p)
+        .map((r) => `#${r.helps}`)
+        .join(', ')} right now: leave those PRs to them, you are told when they are through.`,
     check?.issues.length
       ? `The agreement check found (it may be out of date: verify against the branches):\n${check.issues.map((x) => `- ${x.title} (${x.prs.map((n) => `#${n}`).join(', ')}): ${x.why} Fix: ${x.fix}`).join('\n')}`
       : '',
@@ -493,6 +497,16 @@ export const stackRunOf = (p: Pr) => {
   const r = driveOf(driveKey(p))
   return r && (r.state === 'running' || r.state === 'queued') ? r : undefined
 }
+/** The helpers of this PR's stack at work: its agent ended its turn, and is woken when they are through. */
+export const helpersOf = (p: Pr) =>
+  Object.values(state.execs).filter(
+    (r) =>
+      r.helps &&
+      r.repo === p.repo &&
+      (r.state === 'running' || r.state === 'queued') &&
+      (p.stack ?? []).some((s) => s.number === r.helps),
+  )
+const helperOf = (p: Pr) => helpersOf(p).find((r) => r.helps === p.number)
 /** A run of this PR's Work (its ticket's) that is at work or waits to, when the PR's own job is not the one driving. */
 export const workRunOf = (p: Pr) => {
   const d = p.mine ? liveFor(p.id) : undefined
@@ -504,7 +518,7 @@ export function sendReply(p: Pr, msg: string, said = msg): string | undefined {
   // a stack its own agent drives now: words for one of its PRs go to that agent, not to a run of the PR's own (unless
   // one is already going: it is never stopped, it reads them between steps)
   // the same for the ticket's run while it works (its branch is this PR's): no PR run is started beside it
-  const sr = !p.closed && p.job?.state !== 'running' ? (stackRunOf(p) ?? workRunOf(p)) : undefined
+  const sr = !p.closed && p.job?.state !== 'running' ? (stackRunOf(p) ?? helperOf(p) ?? workRunOf(p)) : undefined
   if (sr) {
     rememberSaid(`pr:${p.id}`, msg)
     const about = `About #${p.number} (${p.head}), from the person: ${msg}`
@@ -610,6 +624,7 @@ export const resumeRun = (run: ExecRun, ids: string[], prompt: string, o: { labe
     resume: run.sessionId,
     costBefore: (run.costBefore ?? 0) + (run.costUsd ?? 0),
     batch: run.batch,
+    helps: run.helps,
     role: run.role, // a reply to a prep or a stacked ticket still moves its batch on
   })
 

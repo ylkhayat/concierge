@@ -95,7 +95,10 @@ export const continueExec =
         said: t,
         costBefore: (r.costBefore ?? 0) + (r.costUsd ?? 0),
         allowedTools: r.allowedTools,
-        ...(byYou && { byYou }),
+        // a stack's agent stays one: fenced, its replies and PR states read, its end the end of what you started
+        ...(r.role === 'stack' && { role: 'stack' as const }),
+        ...(r.helps && { helps: r.helps }),
+        ...((byYou || (r.helpers?.length && r.byYou)) && { byYou: true }),
         ...(pushGrant.has(`exec:${r.id}`) && { publish: true }),
       })
     )

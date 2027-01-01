@@ -9,19 +9,25 @@
 //            the same PR, from another worktree or later, stands beside the first one and never takes its place
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { SUBMITTED } from '../side.ts'
-import { forget, keyOf, marked, recall, remember, stagesOf } from './settled.ts'
+import { around, forget, keysOf, leftover, recall, remember, stagesOf, type Stages } from './settled.ts'
 
-type Stopped = { path: string; was: string; key?: string } // a file in conflict: its content when it stopped (a hash)
+type Stopped = { path: string; was: string; sides: string[]; key?: string } // a file in conflict: its content when it stopped (a hash), and each side's
 type State = {
   ref: string
   tip: string
+  pid: number // who is at it
   before: string // HEAD as it was
+  work: string // and with its open changes as a commit
+  on?: string // the branch it is on
   index: string // and what was staged
   open?: true // its open changes are its last commit for now
-  stopped: Stopped[]
+  stopped: Stopped[] // none while it goes on by itself: found that way later, it was cut off
+  at?: string // the commit it stopped at
+  around?: string // and all else as it was then
+  met?: true // it stopped at least once
   learned: string[] // settled here: forgotten again by --undo
 }
 const OPEN = 'concierge-wt: changes not committed yet'
@@ -64,7 +70,7 @@ export function open(path: string) {
   const at = join(dir, 'concierge-sync.json'),
     mark = join(dir, 'concierge-mark') // the name of this worktree's mark: taken out when it is given back (pool.ts)
   const state = (): State | undefined => (existsSync(at) ? JSON.parse(readFileSync(at, 'utf8')) : undefined)
-  const keep = (s: State) => writeFileSync(at, JSON.stringify(s))
+  const keep = (s: State) => writeFileSync(at, JSON.stringify({ ...s, pid: process.pid }))
   const midway = () => existsSync(join(dir, 'rebase-merge'))
   const leaseFile = () => {
     const f = join(dirname(top), '.leases', basename(top))
@@ -77,6 +83,7 @@ export function open(path: string) {
     return { run, ref, from, rest: rest.join(' ') }
   }
   const remote = (ref: string) => has('rev-parse', '-q', '--verify', `refs/remotes/${ref}`)
+  const trunk = () => run(['rev-parse', '--abbrev-ref', 'origin/HEAD']).out.trim()
   const read = (f: string) => {
     try {
       return readFileSync(join(top, f))
@@ -85,6 +92,8 @@ export function open(path: string) {
     }
   }
   const hash = (b: Buffer | undefined) => (b ? createHash('sha256').update(b).digest('hex') : '')
+  const blob = (name: string) => run(['cat-file', 'blob', name]).out
+  const stoppedAt = () => run(['rev-parse', '-q', '--verify', 'REBASE_HEAD']).out.trim()
   const unmerged = () => stagesOf(run(['ls-files', '-u', '-z']).out.split('\0'))
 
   /** The branch this worktree is for: the one it is on, when GitHub has it, else the one it was taken for. */
@@ -92,8 +101,7 @@ export function open(path: string) {
     const on = run(['symbolic-ref', '-q', '--short', 'HEAD']).out.trim(),
       l = lease()
     if (on && remote(`origin/${on}`)) return { ref: `origin/${on}`, ...(l?.ref === `origin/${on}` && { from: l.from }) }
-    const trunk = run(['rev-parse', '--abbrev-ref', 'origin/HEAD']).out.trim()
-    if (on && (!l || l.ref === trunk))
+    if (on && (!l || l.ref === trunk()))
       throw new Stop(
         2,
         `concierge-wt: ${on} isn't on GitHub yet, so there is nothing to keep up with or to hand over: commit on it, its first push makes its PR`,
@@ -135,6 +143,26 @@ export function open(path: string) {
     if (run(['log', '-1', '--format=%s']).out.trim() === OPEN) git('reset', '-q', 'HEAD~1')
   }
 
+  /** It can't go on by itself: what it stopped on is written down, and said. */
+  function stop(s: State, files: Map<string, Stages>, keys = keysOf(files)): never {
+    s.stopped = [...files].map(([path, x]) => ({
+      path,
+      was: hash(read(path)),
+      sides: [x[2], x[3]].filter((b) => b !== undefined),
+      key: keys.get(path),
+    }))
+    s.at = stoppedAt()
+    s.around = around(top, [...files.keys()])
+    s.met = true
+    keep(s)
+    const subject = run(['log', '-1', '--format=%s', 'REBASE_HEAD']).out.trim()
+    throw new Stop(
+      3,
+      `concierge-wt: ${s.ref} moved on GitHub, and ${subject === OPEN ? 'what you have not committed yet' : `your change "${subject}"`} conflicts with it in:\n${s.stopped.map((x) => `  ${x.path}`).join('\n')}\n` +
+        `Edit them so both sides keep what they were for (git log -p ${s.before.slice(0, 9)}..${s.tip.slice(0, 9)} says what came in), git add or git rm one that is right as it is or should go, then run the same concierge-wt command again. To go back: concierge-wt sync --undo`,
+    )
+  }
+
   /** Go on with the rebase until it is through, or stops on something only whoever works here can settle. */
   function carry(s: State, first: string[], env?: NodeJS.ProcessEnv) {
     let r = run(first, env)
@@ -145,8 +173,9 @@ export function open(path: string) {
         throw new Stop(1, `concierge-wt: it could not be brought forward, and is as it was: ${r.err || r.out}`)
       }
       const files = unmerged()
-      for (const [path, stages] of files) {
-        const known = recall(common, keyOf(path, stages))
+      const keys = keysOf(files)
+      for (const path of [...files.keys()]) {
+        const known = recall(common, keys.get(path))
         if (!known) continue
         writeFileSync(join(top, path), known)
         git('add', '--', path)
@@ -155,16 +184,7 @@ export function open(path: string) {
           `concierge-wt: ${path} was in this same conflict before, and is settled the same way: read it, and change it if it is wrong`,
         )
       }
-      if (files.size) {
-        s.stopped = [...files].map(([path, stages]) => ({ path, was: hash(read(path)), key: keyOf(path, stages) }))
-        keep(s)
-        const subject = run(['log', '-1', '--format=%s', 'REBASE_HEAD']).out.trim()
-        throw new Stop(
-          3,
-          `concierge-wt: ${s.ref} moved on GitHub, and ${subject === OPEN ? 'what you have not committed yet' : `your change "${subject}"`} conflicts with it in:\n${s.stopped.map((x) => `  ${x.path}`).join('\n')}\n` +
-            `Edit them so both sides keep what they were for (git log -p ${s.before.slice(0, 9)}..${s.tip.slice(0, 9)} says what came in), git add or git rm one that is right as it is or should go, then run the same concierge-wt command again. To go back: concierge-wt sync --undo`,
-        )
-      }
+      if (files.size) stop(s, files, keys)
       const here = run(['rev-parse', 'HEAD', 'REBASE_HEAD']).out
       same = here === was ? same + 1 : 0
       was = here
@@ -179,32 +199,95 @@ export function open(path: string) {
 
   /** The files it stopped on, settled by whoever works here: said when one isn't, remembered when they are. */
   function settle(s: State) {
-    const still = unmerged()
-    const left = s.stopped.filter((x) => {
-      const now = read(x.path)
-      return marked(now) || (still.has(x.path) && hash(now) === x.was)
+    const still = unmerged(),
+      before = new Map(s.stopped.map((x) => [x.path, x]))
+    // it was taken past that stop with git itself (--continue, --skip): what it is at now is another one
+    const went = stoppedAt() !== s.at
+    const open = [...still].filter(([path, x]) => {
+      const sides = [x[2], x[3]].filter((b) => b !== undefined),
+        was = went ? undefined : before.get(path)
+      return (
+        leftover(read(path)?.toString(), sides.map(blob)) || (was ? hash(read(path)) === was.was : sides.length < 2)
+      )
     })
-    if (left.length)
+    if (went && open.length) stop(s, new Map(open))
+    const left = went
+      ? []
+      : s.stopped.filter((x) => !still.has(x.path) && leftover(read(x.path)?.toString(), x.sides.map(blob)))
+    const names = [...open.map(([path]) => path), ...left.map((x) => x.path)]
+    if (names.length)
       throw new Stop(
         3,
-        `concierge-wt: not settled yet (conflict markers, or as it was when it stopped; git add or git rm one that is right as it is):\n${left.map((x) => `  ${x.path}`).join('\n')}`,
+        `concierge-wt: not settled yet (conflict markers, or as it was when it stopped; git add or git rm one that is right as it is):\n${names.map((x) => `  ${x}`).join('\n')}`,
       )
-    for (const x of s.stopped) {
-      const now = read(x.path)
-      if (!x.key || !now) continue
-      remember(common, x.key, now)
-      s.learned.push(x.key)
-    }
-    if (midway()) {
-      if (still.size) git('add', '-A', '--', ...still.keys())
-      git('add', '-u') // what else was changed to settle them
-    }
+    // the files alone are the whole answer only when nothing else was changed for it
+    if (!went && around(top, [...before.keys()]) === s.around)
+      for (const x of s.stopped) {
+        const now = read(x.path)
+        if (!x.key || !now) continue
+        remember(common, x.key, now)
+        s.learned.push(x.key)
+      }
+    if (still.size) git('add', '-A', '--', ...still.keys())
+    git('add', '-u') // what else was changed to settle them
     s.stopped = []
     keep(s)
   }
 
+  /** Markers in its own work that neither GitHub's version nor its own had: a conflict that went through unsettled. */
+  function clean(s: State) {
+    if (!s.met) return
+    const bad = run(['diff', '--name-only', '-z', s.tip])
+      .out.split('\0')
+      .filter(
+        (f) =>
+          f &&
+          leftover(
+            read(f)?.toString(),
+            [s.tip, s.work].map((c) => blob(`${c}:${f}`)),
+          ),
+      )
+    if (!bad.length) return
+    s.stopped = bad.map((path) => ({ path, was: '', sides: [] }))
+    keep(s)
+    throw new Stop(
+      3,
+      `concierge-wt: conflict markers went into your commits. Settle these, commit, and run the same command again:\n${bad.map((f) => `  ${f}`).join('\n')}`,
+    )
+  }
+
+  /** Everything as it was before the sync: HEAD, what was open, what was staged. */
+  function back(s: State) {
+    if (midway() && !has('rebase', '--abort')) {
+      // cut off so early or so late that git can't read its own notes
+      rmSync(join(dir, 'rebase-merge'), { recursive: true, force: true })
+      if (s.on) git('symbolic-ref', 'HEAD', `refs/heads/${s.on}`)
+      git('reset', '-q', '--hard', s.work)
+    }
+    reopen()
+    if (run(['rev-parse', 'HEAD']).out.trim() === s.before) git('read-tree', s.index)
+    rmSync(at, { force: true })
+  }
+
+  /** A sync that was killed: its last git may still be running, and its lock may be left. */
+  function cutOff(s: State) {
+    let alive = false
+    try {
+      alive = s.pid !== process.pid && process.kill(s.pid, 0)
+    } catch {} // (gone)
+    if (alive && Date.now() - statSync(at).mtimeMs < 30 * 60_000)
+      throw new Stop(2, 'concierge-wt: a sync of this worktree is under way: wait for it to end')
+    const now = () => `${run(['rev-parse', 'HEAD']).out} ${existsSync(join(dir, 'index.lock'))} ${midway()}`
+    for (let i = 0, was = ''; i < 20 && was !== now(); i++) {
+      was = now()
+      spawnSync('sleep', ['1'])
+    }
+    rmSync(join(dir, 'index.lock'), { force: true })
+  }
+
   function finish(s: State) {
     reopen()
+    clean(s)
     const f = leaseFile(),
       l = lease()
     if (f && l?.ref === s.ref) writeFileSync(f, `${[l.run, l.ref, s.tip, l.rest].join(' ').trim()}\n`)
@@ -214,15 +297,25 @@ export function open(path: string) {
 
   function sync(): { ref: string; tip: string; moved: boolean } {
     const s = state()
-    if (midway()) {
-      if (!s)
-        throw new Stop(
-          2,
-          'concierge-wt: a rebase of your own is under way here: finish it, or git rebase --abort, then run this again',
-        )
-      settle(s)
-      carry(s, ['rebase', '--continue'])
-      return { ...finish(s), moved: true }
+    if (midway() && !s)
+      throw new Stop(
+        2,
+        'concierge-wt: a rebase of your own is under way here: finish it, or git rebase --abort, then run this again',
+      )
+    if (s && !s.stopped.length) cutOff(s)
+    if (s && midway()) {
+      if (s.stopped.length) {
+        settle(s)
+        carry(s, ['rebase', '--continue'])
+        return { ...finish(s), moved: true }
+      }
+      // git may have a commit down as done that it never put on: from the start again, not on from there
+      back(s)
+    } else if (s) {
+      // it was finished or given up with git itself, or cut off before or after the rebase
+      reopen()
+      clean(s)
+      rmSync(at, { force: true })
     }
     for (const [f, what] of [
       ['MERGE_HEAD', 'merge'],
@@ -232,12 +325,12 @@ export function open(path: string) {
     ])
       if (existsSync(join(dir, f)))
         throw new Stop(2, `concierge-wt: a ${what} is under way here: finish it, or abort it, then run this again`)
-    if (s) {
-      // it was finished or given up with git itself, or cut off: nothing is half done, but what it wrote down is checked
-      if (s.stopped.length) settle(s)
-      reopen()
-      rmSync(at, { force: true })
-    }
+    const clash = [...unmerged().keys()]
+    if (clash.length)
+      throw new Stop(
+        2,
+        `concierge-wt: these are in conflict here already, settle them first:\n${clash.map((f) => `  ${f}`).join('\n')}`,
+      )
     const { ref, from } = target(),
       b = ref.slice('origin/'.length)
     let asked = false
@@ -259,10 +352,15 @@ export function open(path: string) {
     if (!asked) warn(`concierge-wt: GitHub could not be asked; this is ${ref} as of the last time`)
     const tip = git('rev-parse', `refs/remotes/${ref}`)
     const mine = own(ref, tip, from)
+    const before = git('rev-parse', 'HEAD'),
+      on = run(['symbolic-ref', '-q', '--short', 'HEAD']).out.trim()
     const next: State = {
       ref,
       tip,
-      before: git('rev-parse', 'HEAD'),
+      pid: process.pid,
+      before,
+      work: before,
+      ...(on && { on }),
       index: git('write-tree'),
       stopped: [],
       learned: [],
@@ -280,7 +378,9 @@ export function open(path: string) {
         rmSync(at, { force: true })
         throw new Stop(1, `concierge-wt: your open changes could not be put aside, nothing was moved: ${c.err}`)
       }
-      mine.push(git('rev-parse', 'HEAD'))
+      next.work = git('rev-parse', 'HEAD')
+      keep(next)
+      mine.push(next.work)
     }
     if (!mine.length) git('reset', '-q', '--hard', tip)
     else {
@@ -311,11 +411,8 @@ export function open(path: string) {
   function undo() {
     const s = state()
     if (!s || !midway()) throw new Stop(2, 'concierge-wt: no sync is under way here')
-    git('rebase', '--abort')
-    if (s.open) reopen()
-    git('read-tree', s.index) // what was staged, staged again
+    back(s)
     for (const k of s.learned) forget(common, k)
-    rmSync(at, { force: true })
   }
 
   function submit(give: boolean) {
@@ -324,6 +421,11 @@ export function open(path: string) {
       if (l) throw new Stop(2, `concierge-wt: nothing was handed over: commit these first, or put them back:\n${l}`)
     }
     if (!midway() && !state()) uncommitted()
+    if (!midway() && target().ref === trunk())
+      throw new Stop(
+        2,
+        `concierge-wt: this is on the default branch, and nothing is handed over to that: take the PR's branch (concierge-wt origin/<branch>), or make a branch here and open its PR`,
+      )
     const { ref, tip } = sync()
     uncommitted() // what was open when a sync before this one began is open again now
     const subjects = git('log', '--format=%s', `${tip}..HEAD`).split('\n').filter(Boolean)

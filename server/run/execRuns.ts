@@ -543,7 +543,15 @@ export function startExec(run: ExecRun, on?: string) {
     // from its final message only: a block in a message on the way, or in a file it read, is not what it drafted
     if (run.role === 'stack' && final) {
       const open = (n: number) => state.prs[`${run.repo}#${n}`]
-      run.helpers = helpersIn(text).filter((h) => open(h.pr)?.mine && !open(h.pr).closed)
+      const asked = helpersIn(text)
+      run.helpers = asked.filter((h) => open(h.pr)?.mine && !open(h.pr).closed)
+      const not = asked.filter((h) => !run.helpers!.includes(h))
+      if (not.length)
+        note(`exec:${run.id}`, {
+          at: new Date().toISOString(),
+          kind: 'event',
+          text: `No helper for ${not.map((h) => `#${h.pr}`).join(', ')}: not an open pull request of yours`,
+        })
       // how it left each review thread, each entry naming its PR (threads.ts)
       const concluded = [
         ...conclude((state.threads ??= {}), run.repo, threadsIn(text)),

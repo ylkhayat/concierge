@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyInMemory, must, run } from './land.ts'
-import { keyOf, recall, stagesOf, type Stages } from './settled.ts'
+import { keysOf, recall, stagesOf, type Stages } from './settled.ts'
 
 /** A commit (or a waiting fix) that doesn't go onto what is below it. `sha` on `onto` is how to meet it again. */
 export type Clash = { number: number; subject: string; files: string[]; sha?: string; onto: string }
@@ -24,11 +24,12 @@ async function settle(dir: string, memory: string, tree: string, commit: string,
   const tmp = mkdtempSync(join(tmpdir(), 'rehearse-')),
     env = { ...process.env, GIT_INDEX_FILE: join(tmp, 'index') }
   const open: string[] = [],
-    lines: string[] = []
+    lines: string[] = [],
+    keys = keysOf(files)
   try {
     for (const [path, stages] of files) {
       lines.push(`0 ${'0'.repeat(tree.length)}\t${path}\0`) // out first (mode 0): one the commit deleted stays out
-      const known = recall(memory, keyOf(path, stages))
+      const known = recall(memory, keys.get(path))
       if (known) {
         writeFileSync(join(tmp, 'known'), known)
         const blob = await must(dir, ['hash-object', '-w', '--no-filters', join(tmp, 'known')])
@@ -112,6 +113,9 @@ const NOBODY = {
   GIT_AUTHOR_EMAIL: 'concierge@localhost',
   GIT_COMMITTER_NAME: 'Concierge',
   GIT_COMMITTER_EMAIL: 'concierge@localhost',
+  // the same stack put together again is the same commits: a conflict met twice is known as one
+  GIT_AUTHOR_DATE: '2000-01-01T00:00:00Z',
+  GIT_COMMITTER_DATE: '2000-01-01T00:00:00Z',
 }
 
 /** Conflicts that can be worked on at once: no two rows share a file; within a row, lowest PR first. */

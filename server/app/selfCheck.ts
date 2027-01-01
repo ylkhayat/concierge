@@ -249,7 +249,7 @@ export async function publishStack(p: Pr): Promise<{ landing: number[]; posting:
       else if (left.length)
         sendReply(
           upTo[0],
-          `Publish left out your fix: ${left[0].slice(2)}. Redo it on the PR as it is now: \`wt=$(concierge-wt origin/${upTo[0].head})\`, make the same change there, commit, then \`concierge-wt submit --done "$wt"\` and \`concierge-wt done "$wt"\`. Don't push.`,
+          `Publish left out your fix: ${left[0].slice(2)}. Redo it on the PR as it is now: \`wt=$(concierge-wt origin/${upTo[0].head})\`, make the same change there, commit, then \`concierge-wt submit --done "$wt"\`. Don't push.`,
         )
       // once per head: a Publish again over the same commit posts nothing again (its replies went the first time)
       // drafted replies Concierge holds: posted by it, paced, one PR after another (no agent woken to post them)
@@ -418,7 +418,8 @@ export function startSelfCheck() {
   busyNow.push(() => publishing.size + posting.size)
   // a stack's run you started (your words, Resolve, a Go): the same, for its stack
   bus.on('exec-finished', (run: ExecRun) => {
-    if (run.role !== 'stack' || fleet.elsewhere()) return
+    // one that gave PRs to helpers isn't through: it is woken with what they did, and that run's end counts
+    if (run.role !== 'stack' || run.helpers?.length || fleet.elsewhere()) return
     const anchor = Object.values(state.prs).find((p) => p.mine && !p.closed && driveKey(p) === run.ids[0])
     if (anchor)
       autoPublish(anchor, `exec:${run.id}`, { done: run.state === 'done', byYou: !!run.byYou, clicked: !!run.publish })

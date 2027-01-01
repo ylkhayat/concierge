@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { after, test } from 'node:test'
 import { drain, record, taken, type Fix } from './fixes.ts'
 import { POOL_SCRIPT } from './pool.ts'
@@ -43,7 +43,11 @@ function stack(name: string) {
   writeFileSync(tool, POOL_SCRIPT(join(root, 'pool')))
   chmodSync(tool, 0o755)
   const wt = (...args: string[]) => {
-    const r = spawnSync(tool, args, { cwd: clone, encoding: 'utf8', env: { ...process.env, CONCIERGE_RUN: '' } })
+    const r = spawnSync(tool, args, {
+      cwd: clone,
+      encoding: 'utf8',
+      env: { ...process.env, CONCIERGE_RUN: process.env.AS ?? '' },
+    })
     return { code: r.status, out: r.stdout.trim(), err: r.stderr.trim() }
   }
   /** a changes, and b is put on it again: every commit of b is a new one (what Publish does to a stack). */
@@ -362,4 +366,98 @@ test('names git quotes, and a stopped sync taken away: nothing is stuck, nothing
   assert.equal(wt('sync', v).code, 3)
   writeFileSync(join(v, 'caf\u00e9 "x".ts'), 'both\n')
   assert.equal(wt('submit', v).code, 0)
+})
+
+test('killed in the middle: started again from what it was, with every commit', () => {
+  const { wt, restack, take } = stack('killed')
+  const w = take('origin/b')
+  for (let i = 1; i <= 4; i++) put(w, `k${i}.ts`, 'k\n', `k${i}`)
+  put(w, 'b.ts', 'mine\nkeep\n', 'clash')
+  writeFileSync(join(w, 'open.ts'), 'open\n')
+  restack('theirs\nkeep\n')
+  assert.equal(wt('sync', w).code, 3)
+  // as a kill leaves it: nothing it stopped on is written down, a commit is down as done that is not there, a lock is left
+  const dir = git(w, 'rev-parse', '--absolute-git-dir'),
+    at = join(dir, 'concierge-sync.json')
+  writeFileSync(at, JSON.stringify({ ...JSON.parse(readFileSync(at, 'utf8')), stopped: [], pid: 999999 }))
+  git(w, 'reset', '-q', '--hard', 'HEAD~1')
+  writeFileSync(join(dir, 'index.lock'), '')
+  assert.match(wt('sync', w).err, /"clash" conflicts/)
+  writeFileSync(join(w, 'b.ts'), 'both\nkeep\n')
+  assert.equal(wt('sync', w).code, 0)
+  assert.deepEqual(own(w, 'b'), ['clash', 'k4', 'k3', 'k2', 'k1'])
+  assert.equal(git(w, 'status', '--porcelain'), '?? open.ts')
+  // one that is at work is left to it
+  writeFileSync(at, JSON.stringify({ stopped: [], pid: process.pid }))
+  assert.match(wt('sync', w).err, /under way/)
+})
+
+test('taken past a stop with git itself: the next conflict is a stop too, and giving up teaches nothing', async () => {
+  const { clone, wt, elsewhere, take } = stack('past')
+  git(elsewhere, 'checkout', '-q', 'b')
+  put(elsewhere, 'z.ts', 'z\n')
+  git(elsewhere, 'push', '-q', 'origin', 'b')
+  const [w, v] = [take('origin/b'), take('origin/b')]
+  for (const x of [w, v]) {
+    put(x, 'b.ts', 'mine\nkeep\n', 'one')
+    put(x, 'z.ts', 'mine\n', 'two')
+  }
+  put(elsewhere, 'b.ts', 'theirs\nkeep\n')
+  put(elsewhere, 'z.ts', 'theirs\n')
+  git(elsewhere, 'push', '-q', 'origin', 'b')
+  const on = (x: string, ...args: string[]) =>
+    spawnSync('git', ['-c', 'core.editor=true', 'rebase', ...args], { cwd: x, encoding: 'utf8' })
+  // given up, twice over: nothing is remembered from it
+  assert.equal(wt('sync', w).code, 3)
+  on(w, '--abort')
+  assert.match(wt('submit', w).err, /"one" conflicts/)
+  on(w, '--skip')
+  assert.match(wt('submit', w).err, /"two" conflicts/)
+  assert.equal(wt('sync', '--undo', w).code, 0)
+  assert.match(wt('submit', w).err, /"one" conflicts/)
+  // settled and continued by hand: what it stops on next is said, not handed over with its markers
+  writeFileSync(join(w, 'b.ts'), 'both\nkeep\n')
+  git(w, 'add', 'b.ts')
+  on(w, '--continue')
+  assert.match(wt('submit', w).err, /"two" conflicts/)
+  // and when it went all the way through with them
+  git(w, 'add', '-A')
+  on(w, '--continue')
+  assert.match(wt('submit', w).err, /markers went into your commits[^]*z\.ts/)
+  put(w, 'z.ts', 'both\n', 'settled')
+  assert.equal(wt('submit', w).code, 0)
+  assert.deepEqual(await handed(clone), ['b: one, two, settled'])
+  assert.match(wt('submit', v).err, /"one" conflicts/)
+})
+
+test('an answer that took a change in another file is not given again as half of one', () => {
+  const { wt, restack, take } = stack('half-answer')
+  const [w, v] = [take('origin/b'), take('origin/b')]
+  for (const x of [w, v]) put(x, 'b.ts', 'mine\nkeep\n', 'fix')
+  restack('theirs\nkeep\n')
+  assert.equal(wt('sync', w).code, 3)
+  writeFileSync(join(w, 'b.ts'), 'both, with a helper\nkeep\n')
+  writeFileSync(join(w, 'a.ts'), 'a2, and the helper\n')
+  assert.equal(wt('sync', w).code, 0)
+  assert.equal(wt('sync', v).code, 3)
+})
+
+test('the default branch takes no fixes; a worktree another run has now is left alone', () => {
+  const { clone, wt, take } = stack('not-yours')
+  git(clone, 'remote', 'set-head', 'origin', 'develop')
+  const d = take('origin/develop')
+  put(d, 'x.ts', 'x\n', 'on develop')
+  assert.match(wt('submit', d).err, /default branch/)
+  const w = take('origin/b'),
+    lease = join(w, '..', '.leases', basename(w))
+  const held = readFileSync(lease, 'utf8').replace(/^\S+/, `srv-${process.env.CONCIERGE_BOOT}`)
+  writeFileSync(lease, held)
+  process.env.AS = 'me'
+  try {
+    assert.match(wt('done', w).err, /another run's now/)
+    assert.equal(wt('submit', w).code, 1)
+    assert.equal(readFileSync(lease, 'utf8'), held)
+  } finally {
+    delete process.env.AS
+  }
 })

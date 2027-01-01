@@ -34,7 +34,15 @@ const runInfo = (ref: RunRef): RunInfo => {
   const r = exec(ref)
   if (r)
     return {
-      state: r.state === 'interrupted' ? 'queued' : r.state,
+      // (one whose helpers are at work isn't through)
+      state:
+        r.state === 'interrupted'
+          ? 'queued'
+          : Object.values(state.execs).some(
+                (x) => x.helps && x.parent === `exec:${r.id}` && (x.state === 'running' || x.state === 'queued'),
+              )
+            ? 'running'
+            : r.state,
       costUsd: r.costUsd ?? 0,
       ...(r.machine && { machine: r.machine }),
       ...(r.error && { summary: r.error }),

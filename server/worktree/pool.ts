@@ -44,13 +44,6 @@ export const POOL_SCRIPT = (pool: string, max = POOL_MAX) => `#!/bin/sh
 #   CONCIERGE_WT_FOR=<branches,...> the PRs it is taken for, when more than <ref> (a Publish: its whole stack)
 #   CONCIERGE_WT_NOINSTALL=1 no packages (git-only work)
 set -e
-if [ "$1" = sync ] || [ "$1" = submit ]; then exec '${process.execPath}' --disable-warning=ExperimentalWarning '${join(import.meta.dirname, 'sync.ts')}' "$@"; fi
-common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
-main=$(dirname "$common")
-dir="${pool}/$(basename "$main")"
-run="$CONCIERGE_RUN"; [ -n "$run" ] || run="pid-$PPID"
-mkdir -p "$dir/.leases"
-g() { git -c core.hooksPath=/dev/null "$@"; }
 alive() {
   case "$1" in
     free) return 1 ;;
@@ -59,6 +52,26 @@ alive() {
     *) if [ -d /proc/self ]; then grep -aqs "CONCIERGE_RUN=$1" /proc/[0-9]*/environ; else [ -z "$(find "$2" -mmin +720 2>/dev/null)" ]; fi ;;
   esac
 }
+# taken by another run since: a command that comes late is not for the worktree as it is now
+theirs() {
+  top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
+  f="$(dirname "$top")/.leases/$(basename "$top")"
+  [ -n "$CONCIERGE_RUN" ] && [ -f "$f" ] || return 1
+  holder=$(cut -d" " -f1 "$f")
+  case "$holder" in "$CONCIERGE_RUN"|pid-*) return 1 ;; esac
+  alive "$holder" "$f"
+}
+case "$1" in sync|submit|done)
+  at=.; for a in "$@"; do case "$a" in sync|submit|done|-*) ;; *) at="$a" ;; esac; done
+  if theirs "$at"; then echo "concierge-wt: $at is another run's now, and was left alone" >&2; [ "$1" = done ]; exit; fi ;;
+esac
+if [ "$1" = sync ] || [ "$1" = submit ]; then exec '${process.execPath}' --disable-warning=ExperimentalWarning '${join(import.meta.dirname, 'sync.ts')}' "$@"; fi
+common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
+main=$(dirname "$common")
+dir="${pool}/$(basename "$main")"
+run="$CONCIERGE_RUN"; [ -n "$run" ] || run="pid-$PPID"
+mkdir -p "$dir/.leases"
+g() { git -c core.hooksPath=/dev/null "$@"; }
 room() { [ "$(df -Pk "$dir" | awk 'NR==2 {print $4}')" -gt ${ROOM_GB * 1024 * 1024} ]; }
 # its turn for something heavy (the gate's typecheck takes the same ones): ${heavy()} at once here. Past <seconds> it goes
 # anyway; one that has a turn already (a push inside a run) never waits for a second
