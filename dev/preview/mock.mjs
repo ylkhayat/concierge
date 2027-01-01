@@ -863,12 +863,47 @@ const challenged = {
   at: '2026-12-20T10:00:00Z',
   tries: 1,
   told: true,
+  took: [
+    { did: 'asked', how: 'It is question 1.' },
+    { did: 'taken', how: 'The status is in “Admin pauses a member”.' },
+    { did: 'taken' },
+    { did: 'taken' },
+    { did: 'left', how: 'The spike is already in progress.' },
+  ],
   conclusion: {
     verdict: 'change',
-    why: 'The problem is real and costs seats every month, but the first release is too big to learn from.',
-    changes: ['Start with one team, paused by an admin', 'Measure seats kept, not clicks on pause'],
-    aside: ['“People will pause to avoid paying”: billing already needs one active seat'],
-    open: ['How many customers leave because they cannot pause'],
+    why: 'The idea holds, but pausing is built twice and the first two tickets deliver nothing a customer can use.',
+    changes: [
+      {
+        about: 'idea',
+        title: 'Let admins pause only, for now',
+        detail: 'Members pausing themselves needs approval rules that the goal does not ask for.',
+      },
+      {
+        about: 'design',
+        title: 'Make a pause a state of the seat',
+        detail:
+          'A second `paused_at` flag lets a seat be active and paused at once; one status cannot disagree with itself.',
+      },
+      {
+        about: 'design',
+        title: 'Let billing react to an event',
+        detail: 'Calling the billing provider inside the request leaves the two out of step when it fails.',
+      },
+      {
+        about: 'tickets',
+        title: 'Join the table and the button',
+        detail: '“Add the status column” ships nothing alone; put it in “Admin pauses a member”.',
+      },
+      {
+        about: 'tickets',
+        title: 'Move the zero-seat spike to the front',
+        detail: 'Three billing tickets depend on its answer and could be thrown away.',
+      },
+    ],
+    open: [
+      { title: 'Whether the provider allows a zero-seat month', detail: 'Its test account could not be reached.' },
+    ],
     reviewers: 3,
     independent: true,
   },
@@ -880,12 +915,15 @@ const CHALLENGES = {
   rethink: {
     ...challenged,
     told: false,
+    took: undefined,
     conclusion: {
       ...challenged.conclusion,
       verdict: 'rethink',
       why: 'Removing and inviting a member again already does most of this, and nobody asked for more.',
-      changes: ['Ask five customers what they do today before building anything'],
-      aside: [],
+      // (as written before the points had titles)
+      changes: [
+        'Ask five customers what they do today before building anything, and write down what each of them would stop doing if they could pause a seat.',
+      ],
     },
   },
 }
@@ -3489,7 +3527,7 @@ const mock = http
       for (let t = 600; t <= PLAN_RUN_MS + 200; t += 600) setTimeout(() => stale('/plans/p1', '/plans'), t)
       return json(res, withRun(planP1()))
     }
-    // ?mock=challenging, challenged, rethink: the one challenge of its pitch (server/planChallenge.ts), under way and done
+    // ?mock=challenging, challenged, rethink: its challenge (server/planChallenge.ts), under way and done
     if (req.method === 'POST' && p.startsWith('/plans/p1/challenge')) {
       challengeAsked = p.endsWith('/skip') ? undefined : { ...CHALLENGES.challenging, asked: true }
       return json(res, { ...withRun(planP1()), challenge: challengeAsked })

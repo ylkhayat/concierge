@@ -105,7 +105,7 @@ export type Plan = {
   }
   // where the code stands for its brief, and the direction you chose (planGround.ts): written before any ticket
   ground?: import('./planGround.ts').Ground
-  // its one challenge, between the pitch and the first ticket (planChallenge.ts)
+  // its challenge: of its first tickets, or asked for (planChallenge.ts)
   challenge?: import('./planChallenge.ts').Challenge
   // its agreement (prd.ts): the PRD document's text as last read or written, and where it lives in Linear
   prd?: { id?: string; url?: string; text: string; at: string }
@@ -184,6 +184,7 @@ export type Op = { turn?: string; because?: Because[] } & (
   | { op: 'linear-write'; mutation: string; input: Record<string, unknown>; target?: string; why?: string }
   // the PRD (prd.ts): Product's part rewritten (in the draft, written on Apply), or an engineering decision (added at once)
   | { op: 'prd'; product: string; why?: string }
+  | { op: 'challenge'; n: number; did: string; how?: string } // what it did with one change of the challenge (planChallenge.ts tookChange)
   | { op: 'decision'; text: string }
   // where the code stands and the ways to go (planGround.ts): checked against the repository, kept on the plan and in the PRD
   | { op: 'ground'; findings: unknown; directions: unknown }

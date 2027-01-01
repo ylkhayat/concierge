@@ -120,7 +120,7 @@ export const FEATURES = {
   challenge: {
     skill: 'challenge-plan',
     label: 'Plans: challenging a new project',
-    hint: 'Independent reviewers on the pitch, once, before the first ticket',
+    hint: 'Independent reviewers on the idea, the design and the split, once its tickets are drafted',
     track: 'plans',
     why: 'So a weak project changes direction while that is still free',
   },

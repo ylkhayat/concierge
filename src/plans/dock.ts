@@ -27,7 +27,7 @@ export const saidWith = (asks: Ask[], picks: Record<number, number>, words: stri
 export type NowIn = {
   busy?: boolean
   creating?: boolean
-  challenging?: boolean // reviewers are on its pitch (server/planChallenge.ts)
+  challenging?: boolean // reviewers are on it (server/planChallenge.ts)
   made: number // tickets in the tracker
   total: number
   /** the planner's changes so far, in the draft, the last one drawn on the board last */

@@ -31,7 +31,7 @@ import { HoverCard, Tip } from '../design/Tip.tsx'
 import { Chip } from '../design/Chip.tsx'
 import { Empty } from '../design/Empty.tsx'
 import { Tabs } from '../components/Tabs.tsx'
-import { ChallengeCard } from './challenge.tsx'
+import { ChallengeLine, ChallengePart } from './challenge.tsx'
 import { openPlan } from './ties.tsx'
 import { ActBtn, Button } from '../design/Button.tsx'
 import { Stack } from '../design/layout/Stack.tsx'
@@ -64,9 +64,11 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
   // one part at a time, so nothing is scrolled past to reach another: what was agreed, how it stands to the code,
   // what engineering decided. It opens on the part that waits on you (a direction to choose), else on Product.
   const g = p.ground
-  const [part, setPartState] = useState<Part>(
+  const [asked, setPartState] = useState<Part>(
     () => (PARTS.find((x) => x === param('apart')) as Part | undefined) ?? (g && !g.chosen ? 'code' : 'product'),
   )
+  // (a challenge that came to nothing takes its part with it)
+  const part = asked === 'challenge' && !p.challenge ? 'product' : asked
   const setPart = (x: Part) => {
     setPartState(x)
     setParam('apart', x)
@@ -106,6 +108,7 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
                 { id: 'product', label: 'Product' },
                 { id: 'code', label: g ? `Code · ${g.findings.length}` : 'Code' },
                 { id: 'decisions', label: 'Decisions' },
+                ...(p.challenge ? [{ id: 'challenge', label: 'Challenge' }] : []),
               ]}
             />
             <Outdated />
@@ -150,12 +153,14 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
         <div className="min-h-0 flex-1 overflow-y-auto px-pane-pad py-3">
           <Slot hold={false} state={q.isLoading ? 'loading' : 'ready'} loading={loading}>
             <div key={part} className="part-in">
-              {part === 'product' && p.challenge && (
-                <div className="pb-3">
-                  <ChallengeCard p={p} say={say} />
+              {part === 'product' && (
+                <div className="pb-3 empty:hidden">
+                  <ChallengeLine p={p} open={() => setPart('challenge')} />
                 </div>
               )}
-              {part === 'product' ? (
+              {part === 'challenge' ? (
+                <ChallengePart p={p} say={say} />
+              ) : part === 'product' ? (
                 drafted?.op === 'prd' ? (
                   <Stack gap={2}>
                     <p className="flex flex-wrap items-center gap-2 text-meta text-fg-3">
@@ -210,7 +215,7 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
     </RestsScope>
   )
 }
-const PARTS = ['product', 'code', 'decisions'] as const
+const PARTS = ['product', 'code', 'decisions', 'challenge'] as const
 type Part = (typeof PARTS)[number]
 
 export const PLAN_PROPERTIES = 'concierge:plan-properties'

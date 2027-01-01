@@ -21,8 +21,8 @@ import {
   challengeDue,
   challengeNote,
   challengePrompt,
-  heldByChallenge,
   runChallenge,
+  tookChange,
   VERDICT_WORDS,
   waitsOnWay,
 } from './planChallenge.ts'
@@ -139,8 +139,8 @@ export async function chooseDirection(id: string, direction: string, mix?: unkno
     return void (await talk(
       id,
       many
-        ? `Go with this mix: ${mixWords(p.ground)}. ${(await dueNow(p)) ? 'Write the pitch for it.' : 'Draft the tickets in that proportion, each from its finding.'}`
-        : await goWith(p, d.title),
+        ? `Go with this mix: ${mixWords(p.ground)}. Draft the tickets in that proportion, each from its finding.`
+        : `Go with: ${d.title}. Draft the tickets for it, each from its finding.`,
     ))
   }
   const d = p.ground.directions.find((x) => x.id === direction)
@@ -149,10 +149,8 @@ export async function chooseDirection(id: string, direction: string, mix?: unkno
   p.ground.mix = undefined
   save()
   writeGround(id)
-  await talk(id, await goWith(p, d.title))
+  await talk(id, `Go with: ${d.title}. Draft the tickets for it, each from its finding.`)
 }
-const goWith = async (p: Plan, title: string) =>
-  `Go with: ${title}. ${(await dueNow(p)) ? 'Write the pitch for it.' : 'Draft the tickets for it, each from its finding.'}`
 
 /**
  * An engineering decision for the plan's PRD, with where it came from: held in Concierge with the plan at once (no
@@ -1063,20 +1061,21 @@ export function resumeCut(id: string) {
   })
 }
 
-// --- its challenge (planChallenge.ts): started when the pitch is written, its conclusion given to the planner
+// --- its challenge (planChallenge.ts): started when its tickets are first drafted, its conclusion given to the planner
 const challenging = new Map<string, AbortController>() // those of THIS process, by plan
-/** Whether it is to be challenged before its first ticket: only where the skill for it is installed. */
+/** Whether it is challenged once it has tickets: only where the skill for it is installed. */
 const dueNow = async (p: Plan) =>
   challengeDue(seenBefore(p), plans()) && !!(await skillPath(skillFor('challenge')).catch(() => undefined))
-async function startChallenge(p: Plan, o?: Partial<Pick<Challenge, 'tries' | 'asked' | 'before'>>) {
+async function startChallenge(p: Plan, o?: Pick<Challenge, 'before'>) {
   const stop = new AbortController()
   challenging.set(p.id, stop)
-  const { tries = 0, asked, before } = o ?? p.challenge ?? {}
+  const before = o ? o.before : p.challenge?.before, // (none given: one a restart cut, run again)
+    tries = o ? 0 : (p.challenge?.tries ?? 0)
   p.challenge = {
     state: 'running',
     at: new Date().toISOString(),
     tries: tries + 1,
-    ...(asked && { asked, ...(before && { before }) }),
+    ...(before && { before }),
   }
   save()
   let end: Partial<Challenge>
@@ -1110,35 +1109,34 @@ async function startChallenge(p: Plan, o?: Partial<Pick<Challenge, 'tries' | 'as
   challenging.delete(p.id)
   endChallenge(p, end)
 }
-/** You ask for one, on any project: a new one gets its own now, one under way is judged as it stands. */
+/** You ask for one, on any project, as often as you like: it is judged as it stands. */
 export async function challengeNow(id: string) {
   const p = planOf(id)
   if (!p || p.idea || p.kind === 'initiative') throw new Error('Only a project is challenged')
   const seen = seenBefore(p)
-  if (!seen.nodes.length && !prdText(p).trim()) throw new Error('There is nothing to challenge yet')
+  if (!seen.nodes.length) throw new Error('There is nothing to challenge yet')
   if (overBudget()) throw new Error('Today’s budget is reached')
   await skillBody(skillFor('challenge')) // (not installed: it says so)
   if (p.busy || p.creating) throw new Error('It is still working')
   if (p.challenge?.state === 'running') throw new Error('It is being challenged already')
-  void startChallenge(p, challengeDue(seen, plans()) ? {} : { asked: true, before: p.challenge })
+  void startChallenge(p, { before: p.challenge })
   return p
 }
 function endChallenge(p: Plan, end: Partial<Challenge>) {
   const k = end.conclusion,
-    { asked, before } = p.challenge!
-  p.challenge = { ...p.challenge!, ...end, before: undefined }
-  if (asked && !k) p.challenge = before
+    before = p.challenge!.before
+  p.challenge = !k && before ? before : { ...p.challenge!, ...end, before: undefined }
   p.messages.push({
     who: 'agent',
     text: k
       ? `**${VERDICT_WORDS[k.verdict]}.** ${k.why}`
-      : `_This ${asked ? 'plan' : 'pitch'} was not challenged${end.error ? `: ${end.error}` : ''}._`,
+      : `_This plan was not challenged${end.error ? `: ${end.error}` : ''}._`,
     at: new Date().toISOString(),
   })
   save()
   afterChallenge(p)
 }
-/** You don't want it: it ends, and the planner goes on. */
+/** You don't want it: it ends. */
 export function skipChallenge(id: string) {
   const p = planOf(id)
   if (p?.challenge?.state !== 'running') throw new Error('It is not being challenged now')
@@ -1148,20 +1146,19 @@ export function skipChallenge(id: string) {
   endChallenge(p, { state: 'skipped' })
   return p
 }
-export const RETHINK = ['Change the pitch', 'Go on anyway']
+export const RETHINK = ['Change the plan', 'Go on anyway']
 /** What comes of an ended challenge, once the planner is free: it is told, or for a "rethink" you are asked which way. */
 function afterChallenge(p: Plan) {
   const c = p.challenge
   // (on a machine that is no longer the main one, the main one goes on with it)
-  if (!c || c.state === 'running' || c.told || p.busy || !fleet.mayWrite()) return
+  if (!c?.conclusion || c.told || p.busy || !fleet.mayWrite()) return
   if (waitsOnWay(c)) {
     const q = 'The challenge says to rethink this project. Which way?'
     p.asks = [{ q, options: RETHINK, pick: 0 }, ...(p.asks ?? []).filter((a) => a.q !== q)]
     return save()
   }
   if (p.asks?.length) return // it asked you something: it is told with your answer
-  const next = c.asked ? '.' : ', and break the project down.'
-  void talk(p.id, `Go on from the challenge, as it is told above${next}`, false, true).catch((e: Error) => {
+  void talk(p.id, 'Change the plan from the challenge, as it is told above.', false, true).catch((e: Error) => {
     p.error = e.message
     save()
   })
@@ -1284,9 +1281,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   // (a plan drafted before the code was read is not held back, but it can still be read: it knows how, when asked)
   const groundSkill = readable ? await skillBody(skillFor('ground')).catch(() => '') : ''
   const due = await dueNow(p),
-    challengeTold = challengeNote(p.challenge, due),
-    // (one under way, or waiting for which way, is told of but not done with)
-    telling = !!p.challenge && p.challenge.state !== 'running' && !waitsOnWay(p.challenge)
+    challengeTold = challengeNote(p.challenge)
   const groundTold = [
     groundNote(p.ground, readable, plannedBefore(seenBefore(p))),
     challengeTold,
@@ -1386,7 +1381,6 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const turn = randomUUID().slice(0, 8)
   let drew = false
   const refused: string[] = []
-  const waited: string[] = [] // tickets that wait for the challenge: the planner is told, you are not (it goes on by itself)
   let groundTried = false
   const line = (l: string) => {
     const raw = opOf(l),
@@ -1417,14 +1411,11 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
         }
       }
     } else if (o && BOARD.has(o.op)) {
-      const seen = seenBefore(p),
-        unread = held(seen, o, readable),
-        unchallenged = unread ? undefined : heldByChallenge(seen, o, due)
-      const no = unread ?? unchallenged ?? draft(p, o, turn)
-      if (unchallenged) waited.push(unchallenged)
-      else if (no) refused.push(no)
+      const no = held(seenBefore(p), o, readable) ?? draft(p, o, turn)
+      if (no) refused.push(no)
       else drew = true
-    } else if (o?.op === 'decision') void addDecision(p.id, o.text, 'planner').catch(() => {})
+    } else if (o?.op === 'challenge') tookChange(p.challenge, o)
+    else if (o?.op === 'decision') void addDecision(p.id, o.text, 'planner').catch(() => {})
     else if (o) apply(p, o, 'agent')
     else reply += `${l}\n`
     p.live = reply.replace(/\n{3,}/g, '\n\n').trim()
@@ -1492,8 +1483,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
           .map((x) => `- ${x}`)
           .join('\n')}`
       : ''
-    const untaken = [...new Set([...refused, ...waited])]
-    p.refused = untaken.length ? untaken.slice(0, 20) : undefined
+    p.refused = refused.length ? [...new Set(refused)].slice(0, 20) : undefined
     working.delete(id)
     const said = (reply.replace(/\n{3,}/g, '\n\n').trim() + notes).trim()
     if (said || drew) p.messages.push({ who: 'agent', text: said, at: new Date().toISOString(), ...(drew && { turn }) })
@@ -1505,14 +1495,11 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       ...(said && { sessionId }),
       ...(fail && !said && { error: fail.slice(0, 300) }),
     })
-    if (!fail && telling) p.challenge!.told = true
+    if (!fail && challengeTold) p.challenge!.told = true
     save()
-    // the pitch is written (or it went straight to a ticket): challenged now, once. Else an ended one goes on
-    const pitched =
-      waited.length || p.scenario?.ops.some((o) => o.op === 'prd') || !!partsOf(prdText(p)).product?.trim()
-    // (what it still asks you comes first; asked again now, as a plan may have been split from it meanwhile)
-    const ready = pitched && !p.asks?.length && (!readable || p.ground?.chosen) && fleet.mayWrite()
-    if (!fail && due && ready && challengeDue(seenBefore(p), plans())) void startChallenge(p)
+    // its first tickets are drafted: challenged now, once. Else an ended one goes on
+    const first = due && !p.challenge && seenBefore(p).nodes.some((n) => n.kind === 'ticket')
+    if (!fail && first && fleet.mayWrite()) void startChallenge(p, {})
     else if (!fail) afterChallenge(p)
     // an assessment it wrote that was not kept (or kept with no directions to choose between) is asked again by
     // Concierge itself, once, with why: you are never the one to press again for a shape it got wrong

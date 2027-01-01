@@ -1,5 +1,6 @@
 import { ShieldQuestion } from 'lucide-react'
 import { useAct } from '../act.ts'
+import { Inline } from '../components/ActivityFeed.tsx'
 import { Badge } from '../design/Badge.tsx'
 import { Btn, Button } from '../design/Button.tsx'
 import { Cluster } from '../design/layout/Cluster.tsx'
@@ -33,65 +34,132 @@ const SAYS = {
   change: { tone: 'accent', word: 'Start with changes' },
   rethink: { tone: 'wait', word: 'Rethink' },
 } as const
+const TOOK = {
+  taken: { tone: 'ok', word: 'Taken' },
+  asked: { tone: 'wait', word: 'Asked you' },
+  left: { tone: 'idle', word: 'Left out' },
+} as const
+const waits = (c: NonNullable<Plan['challenge']>) => c.conclusion?.verdict === 'rethink' && !c.settled
 
-/** What the one challenge of a new project came to (server/planChallenge.ts), over the agreement it is about. */
-export function ChallengeCard({ p, say }: { p: Plan; say: (t: string) => unknown }) {
-  const c = p.challenge
-  if (!c) return null
-  const k = c.conclusion
-  if (!k)
-    return (
-      <Cluster gap={2} className="text-small text-fg-3">
-        {c.state === 'running' ? <Spinner size="xs" /> : <ShieldQuestion aria-hidden className="size-4 shrink-0" />}
-        <span className="min-w-0 flex-1">
-          {c.state === 'running'
-            ? c.asked
-              ? 'Independent reviewers are challenging this plan.'
-              : 'Independent reviewers are challenging this pitch. Tickets wait for their conclusion.'
-            : `This pitch was not challenged${c.error ? `: ${c.error}` : '.'}`}
-        </span>
-        {c.state === 'running' && <SkipChallenge id={p.id} />}
-      </Cluster>
-    )
-  const says = SAYS[k.verdict]
-  const rows = [
-    { label: 'Changes', items: k.changes },
-    { label: 'Still open', items: k.open },
-    { label: 'Set aside', items: k.aside },
-  ].filter((r) => r.items.length)
+/** Over the pitch, in one line, while it matters to it: under way, waiting for you, or its changes still in the draft. */
+export function ChallengeLine({ p, open }: { p: Plan; open: () => void }) {
+  const c = p.challenge,
+    k = c?.conclusion
+  if (!c || (c.told && !p.scenario?.ops.length)) return null
+  if (!k) return <NoConclusion p={p} />
+  const n = k.changes.length
   return (
-    <section aria-label="The challenge" className="rounded-card p-3 ring-1 ring-line">
-      <Stack gap={2}>
-        <Cluster gap={2}>
-          <Badge tone={says.tone}>{says.word}</Badge>
-          <span className="text-meta text-fg-3">
-            {k.independent
-              ? `Challenged by ${k.reviewers} reviewer${k.reviewers === 1 ? '' : 's'}`
-              : 'Challenged by one agent, so not independently'}
-          </span>
-        </Cluster>
-        <p className="type-reading text-small text-fg-1">{k.why}</p>
-        {rows.map((r) => (
-          <div key={r.label}>
-            <p className="label text-fg-4">{r.label}</p>
-            <ul className="type-reading list-disc pl-4 text-small text-fg-2">
-              {r.items.map((x) => (
-                <li key={x}>{x}</li>
-              ))}
-            </ul>
-          </div>
-        ))}
-        {k.verdict === 'rethink' && !c.settled && (
+    <Cluster wrap={false} gap={2} className="text-small">
+      <Badge tone={SAYS[k.verdict].tone}>{SAYS[k.verdict].word}</Badge>
+      <span className="min-w-0 flex-1 truncate text-fg-2">{k.why}</span>
+      <Button variant="outline" size="sm" onClick={open} className="shrink-0">
+        {waits(c) ? 'Choose the way' : n ? `See ${n} change${n === 1 ? '' : 's'}` : 'See why'}
+      </Button>
+    </Cluster>
+  )
+}
+
+function NoConclusion({ p }: { p: Plan }) {
+  const c = p.challenge!
+  const on = c.state === 'running'
+  return (
+    <Cluster gap={2} className="text-small text-fg-3">
+      {on ? <Spinner size="xs" /> : <ShieldQuestion aria-hidden className="size-4 shrink-0" />}
+      <span className="min-w-0 flex-1">
+        {on
+          ? 'Independent reviewers are challenging this plan.'
+          : `This plan was not challenged${c.error ? `: ${c.error}` : '.'}`}
+      </span>
+      {on && <SkipChallenge id={p.id} />}
+    </Cluster>
+  )
+}
+
+/** What the challenge came to (server/planChallenge.ts), as a part of the agreement: why, what to change and what was
+ *  done with it, what nobody could check; what did not hold up is folded. */
+export function ChallengePart({ p, say }: { p: Plan; say: (t: string) => unknown }) {
+  const c = p.challenge,
+    k = c?.conclusion
+  if (!c) return null
+  if (!k) return <NoConclusion p={p} />
+  return (
+    <div className="@container">
+      <Stack gap={4}>
+        <Stack gap={2}>
           <Cluster gap={2}>
-            <Button variant="primary" size="sm" disabled={p.busy} onClick={() => void say('Change the pitch')}>
-              Change the pitch
-            </Button>
-            <Button variant="outline" size="sm" disabled={p.busy} onClick={() => void say('Go on anyway')}>
-              Go on anyway
-            </Button>
+            <Badge tone={SAYS[k.verdict].tone}>{SAYS[k.verdict].word}</Badge>
+            <span className="text-meta text-fg-3">
+              {k.independent
+                ? `${k.reviewers} independent reviewer${k.reviewers === 1 ? '' : 's'}`
+                : 'One agent, so not independent'}
+            </span>
           </Cluster>
-        )}
+          <p className="type-reading text-fg-1">{k.why}</p>
+          {waits(c) && (
+            <Cluster gap={2}>
+              <Button variant="primary" size="sm" disabled={p.busy} onClick={() => void say('Change the plan')}>
+                Change the plan
+              </Button>
+              <Button variant="outline" size="sm" disabled={p.busy} onClick={() => void say('Go on anyway')}>
+                Go on anyway
+              </Button>
+            </Cluster>
+          )}
+        </Stack>
+        {ABOUT.map((a) => (
+          <Points
+            key={a.title}
+            title={a.title}
+            points={k.changes.map((x, i) => ({ x, did: c.took?.[i] })).filter(({ x }) => aboutOf(x) === a.id)}
+          />
+        ))}
+        <Points title="Nobody could check" points={k.open.map((x) => ({ x }))} />
       </Stack>
-    </section>
+    </div>
+  )
+}
+
+type Point = NonNullable<NonNullable<Plan['challenge']>['conclusion']>['changes'][number]
+type Took = NonNullable<NonNullable<Plan['challenge']>['took']>[number]
+const aboutOf = (x: Point) => (typeof x === 'string' ? undefined : x.about)
+const ABOUT = [
+  { id: 'idea', title: 'The idea' },
+  { id: 'design', title: 'The design' },
+  { id: 'tickets', title: 'The tickets' },
+  { id: undefined, title: 'What to change' }, // one from before the points said what they are about
+] as const
+/** Points as rows: the point itself at the left, what it means beside it, what the planner did with it at the end. */
+function Points({ title, points }: { title: string; points: { x: Point; did?: Took }[] }) {
+  if (!points.length) return null
+  return (
+    <div>
+      <p className="pb-1 text-meta font-medium text-fg-3">{title}</p>
+      <ul className="flex flex-col divide-y divide-line border-y border-line text-small">
+        {points.map(({ x, did }) => {
+          const at = typeof x === 'string' ? { title: '', detail: x } : x
+          return (
+            <li key={at.title + at.detail} className="flex items-start gap-3 py-2">
+              <div className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-0.5 @mid:flex-row">
+                {at.title && <p className="type-reading text-small text-fg-1 @mid:w-1/3 @mid:shrink-0">{at.title}</p>}
+                <div className={`type-reading min-w-0 flex-1 text-small ${at.title ? 'text-fg-3' : 'text-fg-2'}`}>
+                  <p>
+                    <Inline text={at.detail ?? ''} />
+                  </p>
+                  {did?.how && (
+                    <p className="text-fg-2">
+                      <Inline text={did.how} />
+                    </p>
+                  )}
+                </div>
+              </div>
+              {/* (its own width, whatever it says: the columns beside it stay in line) */}
+              <span className="flex w-20 shrink-0 justify-end">
+                {did && <Badge tone={TOOK[did.did].tone}>{TOOK[did.did].word}</Badge>}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
 }

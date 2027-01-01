@@ -1,11 +1,11 @@
-// A new project's one challenge (planChallenge.ts): which plans get it, what waits for it, and the whole way through the
-// planner with a stand-in CLI (no model is called): pitch, challenge, conclusion told, tickets.
+// A new project's one challenge (planChallenge.ts): which plans get it, and the whole way through the planner with a
+// stand-in CLI (no model is called): its first tickets, the challenge, what the planner is told and says it did.
 import assert from 'node:assert/strict'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, beforeEach, test } from 'node:test'
-import type { Op, Plan } from './plans.ts'
+import type { Plan } from './plans.ts'
 
 const tmp = mkdtempSync(join(tmpdir(), 'rd-challenge-'))
 process.env.XDG_STATE_HOME = join(tmp, 'state')
@@ -44,7 +44,7 @@ if (isChallenge) {
 chmodSync(join(tmp, 'bin', 'claude'), 0o755)
 process.env.PATH = `${join(tmp, 'bin')}:${process.env.PATH}`
 
-const { challengeDue, challengeNote, heldByChallenge } = await import('./planChallenge.ts')
+const { challengeDue, challengeNote, tookChange } = await import('./planChallenge.ts')
 const P = await import('./plans.ts')
 const { state, db, spentToday } = await import('./store.ts')
 type Run = { kind: string; args: string[]; wait?: string }
@@ -64,7 +64,7 @@ const says = (challenge: unknown, ...planner: string[]) => {
   writeFileSync(join(tmp, 'planner'), JSON.stringify(planner))
 }
 const until = async (what: string, ok: () => unknown) => {
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 800; i++) {
     if (ok()) return
     await new Promise((r) => setTimeout(r, 25))
   }
@@ -84,13 +84,15 @@ const TICKET = '@op {"op":"add","id":"t1","kind":"ticket","title":"Ask five cust
 const conclusion = (verdict: string) => ({
   verdict,
   why: 'The first release is too big.',
-  changes: ['Start with one team'],
-  aside: [],
+  changes: [
+    { about: 'tickets', title: 'Start with one team', detail: 'It shows whether anyone pauses.' },
+    { about: 'design', title: 'Name the event', detail: 'Billing waits for it.' },
+  ],
   open: ['How many leave'],
-  riskiest: 'Customers want to pause',
   reviewers: 3,
   independent: true,
 })
+const TOOK = '@op {"op":"challenge","n":2,"did":"asked","how":"It is question 1"}'
 const drafts = (p: Plan) => (p.scenario?.ops ?? []).filter((o) => o.op === 'add').map((o) => 'id' in o && o.id)
 const make = () => P.newPlan('Seat pausing', 'Let admins pause a seat.')
 
@@ -117,21 +119,13 @@ test('only a new project with no ticket is challenged, once', () => {
   assert.ok(challengeDue(p, [p, from('big', p.id, { project: { id: 'x', name: 'X' } })]), 'split from an older project')
 })
 
-test('a ticket waits; an epic does not', () => {
-  const p = make(),
-    ticket = { op: 'add', id: 't1', kind: 'ticket', title: 'x' } as Op
-  assert.match(heldByChallenge(p, ticket, true)!, /before the pitch is challenged/)
-  assert.equal(heldByChallenge(p, { op: 'add', id: 'e1', kind: 'epic', title: 'x' } as Op, true), undefined)
-  assert.equal(heldByChallenge(p, ticket, false), undefined)
-  assert.match(challengeNote({ state: 'failed', at: '', tries: 1 }, false), /was not challenged/)
-})
-
-test('the pitch is challenged, the planner is told what came of it, then the tickets go in', async () => {
-  says(conclusion('change'), `The pitch.\n${PITCH}\n${TICKET}`, `Broken down.\n${TICKET}`)
+test('the first tickets are challenged, and the planner changes the draft from what came of it', async () => {
+  says(conclusion('change'), `The plan.\n${PITCH}\n${TICKET}`, `Changed.\n${TOOK}`)
   const p = make(),
     before = spentToday()
   await P.talk(p.id, 'Break this down.')
-  await until('the ticket', () => drafts(p).includes('t1') && !p.busy)
+  await until('the planner', () => p.challenge?.told && !p.busy)
+  assert.ok(drafts(p).includes('t1'))
   assert.equal(runs('challenge').length, 1)
   assert.equal(runs('planner').length, 2)
   // the run only reads, waits for the agents it starts, and has a limit
@@ -142,98 +136,113 @@ test('the pitch is challenged, the planner is told what came of it, then the tic
   assert.ok(args.includes('--strict-mcp-config'))
   assert.equal(args[args.indexOf('--max-budget-usd') + 1], '3')
   assert.equal(wait, '1')
-  assert.match(args[1], /The method of challenge-plan[\s\S]*Seats are paid for and idle/)
-  assert.match(runs('planner')[1].args.join('\n'), /Start with changes[\s\S]*Start with one team[\s\S]*riskiest/)
-  assert.equal(p.challenge?.told, true)
+  assert.match(args[1], /The method of challenge-plan[\s\S]*Seats are paid for and idle[\s\S]*t1 \[ticket\] Ask five/)
+  assert.match(
+    runs('planner')[1].args.join('\n'),
+    /Start with changes[\s\S]*2\. Name the event: Billing waits for it\./,
+  )
+  assert.deepEqual(JSON.parse(JSON.stringify(p.challenge?.took)), [null, { did: 'asked', how: 'It is question 1' }])
+  for (const o of [
+    { n: 3, did: 'taken' },
+    { n: 0, did: 'taken' },
+    { n: 1, did: 'maybe' },
+  ])
+    assert.equal(tookChange(p.challenge, o), false)
   assert.ok(Math.abs(p.costUsd - 0.9) < 1e-9)
   assert.ok(Math.abs(spentToday() - before - 0.7) < 1e-9) // (today's budget counts it)
-  // the ticket that waited is not reported to you as left out
-  assert.ok(!p.messages.some((m) => /Not in the draft/.test(m.text)))
+  // once: more words, more tickets, no other challenge
+  await P.talk(p.id, 'Add one more.')
+  await until('the reply', () => !p.busy)
+  assert.equal(runs('challenge').length, 1)
+})
+
+test('a pitch with no ticket yet is not challenged', async () => {
+  says(conclusion('change'), PITCH)
+  const p = make()
+  await P.talk(p.id, 'Write it down.')
+  await until('the reply', () => !p.busy)
+  assert.equal(p.challenge, undefined)
 })
 
 test('a rethink waits for your words, and only then goes on', async () => {
-  says(conclusion('rethink'), PITCH, `Going on.\n${TICKET}`)
+  says(conclusion('rethink'), TICKET, 'Going on.')
   const p = make()
   await P.talk(p.id, 'Break this down.')
   await until('the question', () => p.asks?.length)
   assert.deepEqual(p.asks![0].options, P.RETHINK)
   assert.equal(runs('planner').length, 1)
+  assert.equal(challengeNote(p.challenge), '')
   await P.talk(p.id, 'Go on anyway')
-  await until('the ticket', () => drafts(p).includes('t1') && !p.busy)
+  await until('the planner', () => p.challenge?.told && !p.busy)
   assert.match(runs('planner')[1].args.join('\n'), /Conclusion: Rethink/)
   assert.equal(runs('challenge').length, 1)
 })
 
-test('one that fails or is skipped never stops the planning', async () => {
+test('one that fails or is skipped leaves the plan as it is', async () => {
   for (const how of ['fail', 'hang']) {
     rmSync(join(tmp, 'runs'), { force: true })
-    says(how, PITCH, `On.\n${TICKET}`)
+    says(how, TICKET)
     const p = make()
     await P.talk(p.id, 'Break this down.')
     await until('the challenge', () => p.challenge && runs('challenge').length)
     if (how === 'hang') P.skipChallenge(p.id)
-    await until('the ticket', () => drafts(p).includes('t1') && !p.busy)
+    await until('its end', () => p.challenge?.state !== 'running')
     assert.equal(p.challenge?.state, how === 'fail' ? 'failed' : 'skipped')
-    assert.match(p.messages.map((m) => m.text).join('\n'), /was not challenged/)
-    assert.equal(runs('planner').length, 2)
+    assert.match(p.messages.at(-1)!.text, /was not challenged/)
+    assert.ok(!p.busy)
+    assert.equal(runs('planner').length, 1)
   }
 })
 
 test('one that reaches its limit is counted, and says so', async () => {
-  says('capped', PITCH, 'On.')
+  says('capped', TICKET)
   const p = make(),
     before = spentToday()
   await P.talk(p.id, 'Break this down.')
-  await until('its end', () => p.challenge?.told && !p.busy)
+  await until('its end', () => p.challenge?.state === 'failed')
   assert.equal(p.challenge?.error, 'it reached its limit of $3')
-  assert.ok(Math.abs(p.costUsd - 3.2) < 1e-9)
+  assert.ok(Math.abs(p.costUsd - 3.1) < 1e-9)
   assert.ok(Math.abs(spentToday() - before - 3) < 1e-9)
 })
 
-test('what the planner still asks you comes before the challenge', async () => {
+test('what the planner asked you is still there when the challenge ends, and your answer goes with it', async () => {
   const asks = '@op {"op":"ask","q":"Who builds it?","options":["Web","Platform"]}'
-  says(conclusion('start'), `${PITCH}\n${asks}`, 'Noted.', `On.\n${TICKET}`)
+  says(conclusion('start'), `${TICKET}\n${asks}`, 'On.')
   const p = make()
   await P.talk(p.id, 'Break this down.')
-  await until('its question', () => !p.busy)
+  await until('its end', () => p.challenge?.state === 'done')
   assert.equal(p.asks?.length, 1)
-  assert.equal(runs('challenge').length, 0)
+  assert.match(runs('challenge')[0].args[1], /not answered yet:\n- Who builds it\?/)
   await P.talk(p.id, 'Web')
-  await until('the ticket', () => drafts(p).includes('t1') && !p.busy)
-  assert.equal(p.challenge?.state, 'done')
+  await until('the planner', () => p.challenge?.told && !p.busy)
+  assert.match(runs('planner')[1].args.join('\n'), /The plan was challenged/)
 })
 
 test('cut by a restart it runs again once, then is given up', async () => {
-  says(conclusion('start'), `On.\n${TICKET}`)
+  says(conclusion('start'), 'On.')
   const p = make()
   p.challenge = { state: 'running', at: '', tries: 1 }
   assert.equal(P.planWorking(p.id), false)
   P.resumeCut(p.id)
   assert.equal(P.planWorking(p.id), true)
-  await until('its end', () => drafts(p).includes('t1') && !p.busy)
-  assert.equal(p.challenge.state, 'done')
+  assert.equal(p.challenge.tries, 2)
+  await until('its end', () => p.challenge?.told && !p.busy)
   const q = make()
-  says('fail', 'On.')
   q.challenge = { state: 'running', at: '', tries: 2 }
   P.resumeCut(q.id)
   assert.equal(q.challenge.state, 'failed')
-  await until('the planner', () => q.challenge?.told && !q.busy)
 })
 
-test('one you ask for on a plan under way holds nothing, and its conclusion goes to the planner', async () => {
+test('one you ask for judges the plan as it stands; skipped, the one before it is still there', async () => {
   says(conclusion('change'), 'The first ticket should be smaller.')
   const p = make()
+  await assert.rejects(P.challengeNow(p.id), /nothing to challenge/)
   p.nodes.push({ id: 'old', kind: 'ticket', title: 'Pause a seat', state: { name: 'In Progress', type: 'started' } })
   await P.challengeNow(p.id)
   assert.equal(p.challenge?.state, 'running')
-  assert.equal(heldByChallenge(p, { op: 'add', id: 't2', kind: 'ticket', title: 'x' } as Op, false), undefined)
   await assert.rejects(P.challengeNow(p.id), /already/)
   await until('the planner', () => p.challenge?.told && !p.busy)
-  assert.match(runs('challenge')[0].args[1], /ticket \(In Progress\): Pause a seat[\s\S]*under way/)
-  const told = runs('planner')[0].args.join('\n')
-  assert.match(told, /This plan is under way/)
-  assert.doesNotMatch(told, /break the project down\./)
-  // again, and skipped: the first conclusion is still there, and the planner is not woken for nothing
+  assert.match(runs('challenge')[0].args[1], /old \[ticket, In Progress\] Pause a seat[\s\S]*under way/)
   says('hang')
   await P.challengeNow(p.id)
   P.skipChallenge(p.id)
@@ -244,16 +253,6 @@ test('one you ask for on a plan under way holds nothing, and its conclusion goes
   await P.challengeNow(p.id)
   await until('the second', () => p.challenge?.conclusion?.verdict === 'start' && p.challenge.told && !p.busy)
   assert.equal(runs('planner').length, 2)
-})
-
-test('asked for on a new project, it is that project’s own; an idea has none', async () => {
-  says(conclusion('start'), `On.\n${TICKET}`)
-  const p = make()
-  await assert.rejects(P.challengeNow(p.id), /nothing to challenge/)
-  p.nodes.push({ id: 'g', kind: 'goal', title: 'Pause seats' })
-  await P.challengeNow(p.id)
-  await until('the ticket', () => drafts(p).includes('t1') && !p.busy)
-  assert.equal(p.challenge?.asked, undefined)
   p.idea = {} as NonNullable<Plan['idea']>
   await assert.rejects(P.challengeNow(p.id), /Only a project/)
 })

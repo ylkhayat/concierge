@@ -256,7 +256,7 @@ export const PURPOSE_DOING: Record<string, string> = {
   agent: 'Working',
   discussion: 'Discussing',
   planner: 'Planning',
-  challenge: 'Challenging the pitch',
+  challenge: 'Challenging the plan',
   explain: 'Reading the code',
   small: 'Working',
   assistant: 'Answering',
