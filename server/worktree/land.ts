@@ -13,7 +13,7 @@ export type Outcome = { id: string; state: 'landed' | 'spent' | 'failed'; why?: 
 type R = { code: number; out: string; err: string }
 
 // git without hooks (a Publish is git's own work: the repository's husky has nothing to check here); never rejects
-function run(cwd: string, args: string[], o: { env?: NodeJS.ProcessEnv; input?: string } = {}): Promise<R> {
+export function run(cwd: string, args: string[], o: { env?: NodeJS.ProcessEnv; input?: string } = {}): Promise<R> {
   // a push asks the switch first (publish.ts): Publish's click is its grant
   try {
     assertCommand('git', args)
@@ -43,7 +43,7 @@ function run(cwd: string, args: string[], o: { env?: NodeJS.ProcessEnv; input?: 
     }
   })
 }
-const must = async (cwd: string, args: string[], o?: { env?: NodeJS.ProcessEnv; input?: string }) => {
+export const must = async (cwd: string, args: string[], o?: { env?: NodeJS.ProcessEnv; input?: string }) => {
   const r = await run(cwd, args, o)
   if (r.code !== 0) throw new Error(`git ${args[0]} failed: ${r.err.trim().split('\n').slice(-2).join(' ')}`)
   return r.out.trim()

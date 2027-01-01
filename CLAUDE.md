@@ -24,7 +24,22 @@ toward it.
 - **The clone is for reading, the worktree carries the change.** Concierge's own clones are always on the default branch
   as GitHub has it (`bringForward`, `server/codeRead.ts`): moved when GitHub says it moved, on a timer and before a read,
   whoever is at work; what is left in one against that is kept under `refs/concierge/kept/`. Every change is made in a
-  worktree, which starts from its branch as GitHub has it at that moment (`concierge-wt`).
+  worktree, which starts from its branch as GitHub has it at that moment (`concierge-wt`), is brought forward with its
+  commits and open changes when the branch moves (`concierge-wt sync`), and hands its commits to Publish
+  (`concierge-wt submit`: synced, then marked). Its own commits are those since where it was taken, never a guess.
+- **All there is to worktrees is one module** (`server/worktree/`, its map at the top of `pool.ts`): take, sync, submit, land,
+  restack, settle, clean up. Each submission is a mark of its own (`refs/concierge/submitted/<name>/<branch>`), never one
+  over another. A sync writes down what was there before it starts, so `--undo` is exact and a stop loses nothing.
+- **A conflict is looked for before it is met, and settled the cheapest way**: the whole stack is put together in memory with
+  every waiting fix in place (`conflicts.ts rehearse`, about a second for 20 PRs), which names every conflict at the lowest
+  PR where it starts; a PR says so before Publish. Settling goes: the same conflict settled before (the same file between
+  the same three versions, `settled.ts`; never git's rerere, which goes by lines and answers for the wrong file), a
+  lockfile made again, then an agent; those in different files at the same time (`resolve.ts solveAhead`), and the rebase
+  goes past them.
+- **A big stack is worked on by many machines**: its agent lists `helpers` (one PR each) in its closing block and ends its
+  turn; each is a run of its own wherever there is room and the code, its fixes come back through the ledger, and the
+  stack's agent is woken once with every report. The pool grows with the disk; what is heavy takes turns by the machine's
+  memory (`concierge-wt run`, the same turns as the gate's typecheck).
 - **A fix is a record Concierge owns** (`state.fixes`, `server/worktree/fixes.ts`): patch text, replicated with the state. The
   `refs/concierge/fix/<head>` ref an agent writes is only a drop box, emptied into the ledger when its run ends. Whether a
   fix is already in is decided by content, never by author, date or subject.

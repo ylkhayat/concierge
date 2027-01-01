@@ -8,6 +8,7 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { chmod, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { WT_DIR } from '../config.ts'
@@ -21,17 +22,29 @@ import { HOOKS_DIR } from '../paths.ts'
 /** The tool agents and Concierge take one with. */
 export const WT_TOOL = join(HOOKS_DIR, 'bin', 'concierge-wt')
 // worktrees per repository at most; past that a run waits for one to free up (20 minutes, then makes one anyway)
-const POOL_MAX = Number(process.env.DECK_WORKTREES) || 12
+// As many as the disk has room for (ROOM_GB stay free), up to 40: one costs disk, and memory only while something heavy
+// runs in it, which has its own limit (heavy below). DECK_WORKTREES sets another most
+const POOL_MAX = Number(process.env.DECK_WORKTREES) || 40
+const ROOM_GB = 10
+// how many heavy commands (an install, a typecheck, a suite) run at once here: one per 12 GB of memory (a monorepo tsc
+// takes several), 1 to 4. DECK_TYPECHECKS overrides
+export const heavy = () =>
+  Number(process.env.DECK_TYPECHECKS) || Math.max(1, Math.min(4, Math.floor(totalmem() / (12 * 1024 ** 3))))
 // this server's life: a worktree it takes itself (a Publish, a rebase) is leased to it, and free once it restarts. A pid
 // can't say that: a restarted container's server often has the same pid, and a lease cut by the restart held forever
 export const BOOT = (process.env.CONCIERGE_BOOT = randomUUID().slice(0, 8))
 export const POOL_SCRIPT = (pool: string, max = POOL_MAX) => `#!/bin/sh
 # written by Concierge (server/worktree/pool.ts)
 #   concierge-wt <ref>        a worktree of this repository at <ref> (detached), with its packages; prints its path
+#   concierge-wt sync [path]  put it on its branch as GitHub has it now, its commits and its open changes carried along.
+#                             A conflict stops it (exit 3): settle the files it names and run it again; --undo: as it was
+#   concierge-wt submit [path] its commits for Publish: synced, then marked. --done: give it back too
+#   concierge-wt run <command> something heavy (an install, a typecheck, a suite), when this machine has the memory for it
 #   concierge-wt done <path>  give it back now (otherwise it is free again when the run ends)
 #   CONCIERGE_WT_FOR=<branches,...> the PRs it is taken for, when more than <ref> (a Publish: its whole stack)
 #   CONCIERGE_WT_NOINSTALL=1 no packages (git-only work)
 set -e
+if [ "$1" = sync ] || [ "$1" = submit ]; then exec '${process.execPath}' --disable-warning=ExperimentalWarning '${join(import.meta.dirname, 'sync.ts')}' "$@"; fi
 common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
 main=$(dirname "$common")
 dir="${pool}/$(basename "$main")"
@@ -46,9 +59,27 @@ alive() {
     *) if [ -d /proc/self ]; then grep -aqs "CONCIERGE_RUN=$1" /proc/[0-9]*/environ; else [ -z "$(find "$2" -mmin +720 2>/dev/null)" ]; fi ;;
   esac
 }
+room() { [ "$(df -Pk "$dir" | awk 'NR==2 {print $4}')" -gt ${ROOM_GB * 1024 * 1024} ]; }
+# its turn for something heavy (the gate's typecheck takes the same ones): ${heavy()} at once here. Past <seconds> it goes
+# anyway; one that has a turn already (a push inside a run) never waits for a second
+turn() {
+  if [ -n "$CONCIERGE_HEAVY" ] || ! command -v flock >/dev/null 2>&1; then return; fi
+  w=0
+  while :; do
+    i=1
+    while [ $i -le ${heavy()} ]; do exec 9>"$(dirname "$0")/../.typecheck.lock.$i"; if flock -n 9; then export CONCIERGE_HEAVY=$i; return; fi; i=$((i+1)); done
+    if [ $w -ge "$1" ]; then return; fi
+    [ $w = 0 ] && echo "concierge-wt: this machine is busy with as much as its memory takes; waiting for a turn" >&2
+    w=$((w+3)); sleep 3
+  done
+}
+if [ "$1" = run ]; then shift; turn 1800; code=0; "$@" 9>&- || code=$?; exit $code; fi
 lock() { i=0; until mkdir "$dir/.lock" 2>/dev/null; do i=$((i+1)); [ $i -gt 300 ] && rm -rf "$dir/.lock"; sleep 0.2; done; }
 # what a run left in the worktree it's in (uncommitted changes, commits on no remote and in no fix mark): kept, never lost
 keep_left() {
+  # stopped halfway (a sync on a conflict, a crash): closed first, so all of its work is there to keep
+  for op in rebase am merge cherry-pick; do g $op --abort >/dev/null 2>&1 || true; done
+  rm -f "$(g rev-parse --git-path concierge-sync.json)" "$(g rev-parse --git-path concierge-mark)"
   if [ -n "$(g status --porcelain)" ]; then g add -A && g -c user.name=Concierge -c user.email=concierge@localhost commit -qm "concierge-wt: left uncommitted in $(pwd)" --no-verify || true; fi
   if [ -n "$(g rev-list -n 1 HEAD --not --remotes=origin --glob='refs/concierge/*')" ]; then g update-ref "refs/concierge/kept/pool-$(basename "$main")-$(basename "$(pwd)")-$(date +%s)" HEAD; fi
 }
@@ -70,7 +101,7 @@ if [ "$1" = shrink ]; then
 fi
 if [ "$1" = done ]; then echo free > "$dir/.leases/$(basename "$2")"; exit 0; fi
 ref="$1"
-[ -n "$ref" ] || { echo "usage: concierge-wt <ref> | concierge-wt done <path>" >&2; exit 2; }
+[ -n "$ref" ] || { echo "usage: concierge-wt <ref> | sync [path] | submit [--done] [path] | run <command> | done <path>" >&2; exit 2; }
 # a branch is taken as GitHub has it now, not as of the last fetch (GitHub out of reach: as it was)
 case "$ref" in origin/*) g -C "$main" -c http.lowSpeedLimit=1 -c http.lowSpeedTime=20 fetch -q --no-tags origin "+refs/heads/\${ref#origin/}:refs/remotes/$ref" 2>/dev/null || true ;; esac
 sha=$(g -C "$main" rev-parse --verify -q "$ref^{commit}") || { g -C "$main" fetch -q origin; sha=$(g -C "$main" rev-parse --verify "$ref^{commit}"); }
@@ -94,16 +125,14 @@ while :; do
     if [ -z "$best" ] || [ "$c" -lt "$best" ]; then best=$c; slot="$l"; fi
   done
   [ -n "$slot" ] && break
-  if [ "$count" -lt ${max} ] || [ $waited -ge 1200 ]; then n=1; while [ -e "$dir/$n" ]; do n=$((n+1)); done; slot="$dir/$n"; mkdir -p "$slot"; break; fi
-  [ $waited = 0 ] && echo "concierge-wt: all ${max} worktrees are in use; waiting for one to free up" >&2
+  if { [ "$count" -lt ${max} ] && { [ "$count" = 0 ] || room; }; } || [ $waited -ge 1200 ]; then n=1; while [ -e "$dir/$n" ]; do n=$((n+1)); done; slot="$dir/$n"; mkdir -p "$slot"; break; fi
+  [ $waited = 0 ] && echo "concierge-wt: all $count worktrees are in use, and there is no room for another; waiting for one to free up" >&2
   rmdir "$dir/.lock"; sleep 3; waited=$((waited+3)); lock
 done
 echo "$run $ref $sha $CONCIERGE_WT_FOR" > "$dir/.leases/$(basename "$slot")"
 rmdir "$dir/.lock"
 if [ -e "$slot/.git" ]; then
   cd "$slot"
-  # a run stopped halfway (a crash, a kill) left its rebase, am or merge open: closed first, its work kept below
-  for op in rebase am merge cherry-pick; do g $op --abort >/dev/null 2>&1 || true; done
   keep_left
   g checkout -q -f --detach "$sha"; g clean -fdq
 else
@@ -119,7 +148,8 @@ if [ -n "$lockf" ] && [ -z "$CONCIERGE_WT_NOINSTALL" ]; then
   if [ "$(cat node_modules/.concierge-lock 2>/dev/null)" != "$want" ]; then
     case $lockf in pnpm-lock.yaml) inst="pnpm install --frozen-lockfile --prefer-offline --ignore-scripts" ;; yarn.lock) inst="yarn install --frozen-lockfile --ignore-scripts" ;; *) inst="npm ci --ignore-scripts" ;; esac
     echo "concierge-wt: installing this lockfile's packages ($inst)" >&2
-    if CI=1 sh -c "$inst" >&2; then echo "$want" > node_modules/.concierge-lock; else echo "concierge-wt: the install failed; the push gate tries again" >&2; fi
+    turn 300
+    if CI=1 sh -c "$inst" >&2 9>&-; then echo "$want" > node_modules/.concierge-lock; else echo "concierge-wt: the install failed; the push gate tries again" >&2; fi
   fi
 fi
 pwd
@@ -171,7 +201,7 @@ export async function shrinkPool(repos: string[], idleMin = 10) {
 }
 /** Every agent run is told: worktrees come from the pool. Ones made by hand (git worktree add) piled up by the dozen. */
 export const WT_NOTE =
-  '\n\nA worktree, when you need one (another branch, a clean checkout, a before and after): `wt=$(concierge-wt origin/<branch or ref>)` gives you one from the pool, packages installed, and `concierge-wt done "$wt"` gives it back when you finish. Never `git worktree add`, and never a copy of the repository: worktrees made by hand pile up on the machine. The clone you start in is only for reading: Concierge moves it to the newest default branch at any moment, also while you work. Make every change in a worktree; one left in the clone is taken out of it and kept under `refs/concierge/kept/`.'
+  '\n\nA worktree, when you need one (another branch, a clean checkout, a before and after): `wt=$(concierge-wt origin/<branch or ref>)` gives you one from the pool, packages installed, and `concierge-wt done "$wt"` gives it back when you finish. Two commands keep it in step, from inside it or with its path: `concierge-wt sync` puts it on its branch as GitHub has it now, with your commits and open changes carried along; `concierge-wt submit` does that and hands your commits to Publish (`--done` gives the worktree back too). Each says what to do if your change conflicts with what came in: settle it in the files and run the same command again, never a rebase or a merge of your own. Anything heavy in it (an install, a typecheck, a suite, a build) goes through `concierge-wt run <command>`: it waits for its turn, so the agents here never run the machine out of memory. Never `git worktree add`, and never a copy of the repository: worktrees made by hand pile up on the machine. The clone you start in is only for reading: Concierge moves it to the newest default branch at any moment, also while you work. Make every change in a worktree; one left in the clone is taken out of it and kept under `refs/concierge/kept/`.'
 
 /** Write the tool (at start, on every machine, with the gate's own: gate.ts writeGate). */
 export async function writePool() {

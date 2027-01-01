@@ -63,6 +63,7 @@ const LISTS: Record<string, { needs: Check; may?: Record<string, Check> }> = {
     ),
   },
   handovers: { needs: v.looseObject({ to: text, brief: text }) },
+  helpers: { needs: v.looseObject({ pr: id, brief: text }) },
   decided: { needs: text },
   corrections: { needs: v.looseObject({ quote: text, rule: text, domain: word(DOMAINS) }), may: { why: text } },
   threads: {

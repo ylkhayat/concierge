@@ -8,11 +8,10 @@
 import { execFile } from 'node:child_process'
 import { chmod, mkdir, readdir, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { HOOKS_DIR, STATE_DIR } from './paths.ts'
-import { writePool } from './worktree/pool.ts'
+import { heavy, writePool } from './worktree/pool.ts'
 
 const HOOKS = [
   'applypatch-msg',
@@ -72,11 +71,11 @@ if [ -n "$cmd" ]; then
     [ -L "$p" ] || continue
     t=$(readlink -f "$p"); case $t in */links/*) CONCIERGE_PREFER="$top" "$(dirname "$0")/store-types" "\${t%%/links/*}/links" ;; esac; break
   done
-  # a few typechecks at a time on this machine (typechecks(), by its memory): agents pushing together each started a tsc of
+  # a few typechecks at a time on this machine (pool.ts heavy, by its memory): agents pushing together each started a tsc of
   # several GB, and all at once ran it out of memory (the server froze, and Tailscale with it). The others wait for a
   # free slot, 30 minutes at most. The check runs without the lock's descriptor, so a daemon it leaves (nx's) never holds it
-  got=""
-  if command -v flock >/dev/null 2>&1; then
+  got="\${CONCIERGE_HEAVY:-}" # its turn, when it was started by concierge-wt run
+  if [ -z "$got" ] && command -v flock >/dev/null 2>&1; then
     waited=0
     while :; do
       i=1
@@ -128,21 +127,17 @@ done
 exit 0
 `
 
-// how many typechecks may run at once here: one per 12 GB (a monorepo tsc takes several), 1 to 4. DECK_TYPECHECKS overrides
-export const typechecks = () =>
-  Number(process.env.DECK_TYPECHECKS) || Math.max(1, Math.min(4, Math.floor(totalmem() / (12 * 1024 ** 3))))
-
 const script = (name: string) => `#!/bin/sh
 # written by Concierge (server/gate.ts): ${name === 'pre-push' ? 'typecheck before a push, then ' : ''}the repository's own hook
 name=${name}
 ${name === 'pre-push' ? NO_PUBLISH : ''}top=$(git rev-parse --show-toplevel)
-${name === 'pre-push' ? SIDE_ONLY + 'if [ "$side_only" = 0 ]; then\n' + CHECK.replaceAll('__TYPECHECKS__', String(typechecks())) + '\nfi\n' + CHAIN.replace('exec "$own/$name" "$@"', 'printf \'%s\\n\' "$refs" | "$own/$name" "$@"; exit $?') : CHAIN}
+${name === 'pre-push' ? SIDE_ONLY + 'if [ "$side_only" = 0 ]; then\n' + CHECK.replaceAll('__TYPECHECKS__', String(heavy())) + '\nfi\n' + CHAIN.replace('exec "$own/$name" "$@"', 'printf \'%s\\n\' "$refs" | "$own/$name" "$@"; exit $?') : CHAIN}
 `
 
 // publishing is off for this run (CONCIERGE_PUBLISH=0, gateEnv): the git wrapper refuses the push first; this is the second
 // line, for a git reached around it
 const NO_PUBLISH = `if [ "\${CONCIERGE_PUBLISH:-}" = 0 ]; then
-  echo "Concierge: refused. Publishing is off: nothing leaves this machine in this run. Commit locally and mark your fixes for Publish (git update-ref refs/concierge/fix/<branch> HEAD); the person publishes them." >&2
+  echo "Concierge: refused. Publishing is off: nothing leaves this machine in this run. Commit locally and hand your fixes to Publish (concierge-wt submit, in the worktree that has them); the person publishes them." >&2
   exit 1
 fi
 `
@@ -160,7 +155,7 @@ REFS
 # an agent on a stacked PR or a stack's run (CONCIERGE_SIDE_ONLY): never a PR branch. A stack is pushed together, by
 # Publish's land, bottom first in one push; an agent marks its fixes in the clone for it (side.ts fixRef)
 if [ "\${CONCIERGE_SIDE_ONLY:-}" = 1 ] && [ "$side_only" = 0 ] && [ -n "$refs" ]; then
-  echo "Concierge: refused. This PR is in a stack, and a stack is pushed together by Publish, never by one agent. Commit, then mark the fixes for Publish: git update-ref refs/concierge/fix/<this PR's branch> HEAD" >&2
+  echo "Concierge: refused. This PR is in a stack, and a stack is pushed together by Publish, never by one agent. Commit, then hand the fixes to Publish: concierge-wt submit, in the worktree that has them" >&2
   exit 1
 fi
 [ "$side_only" = 1 ] && echo "Concierge: a push to side branches only (concierge/fix/*): no typecheck, Land checks nothing either, CI does once it lands" >&2
@@ -236,7 +231,7 @@ exec "$real" "$@"
 // instead. ponytail: argument patterns, the same as GH_GATE's; a determined agent can still call a git or gh found
 // elsewhere, or the network by other means (the report of the publishing switch lists those)
 const REFUSE_RO = `refuse() {
-  echo "Concierge: refused ($1). Publishing is off: nothing leaves this machine in this run. Commit locally, mark your fixes for Publish (git update-ref refs/concierge/fix/<branch> HEAD) and draft replies in your final message's deck-replies block; tell the person what is ready to publish." >&2
+  echo "Concierge: refused ($1). Publishing is off: nothing leaves this machine in this run. Commit locally, hand your fixes to Publish (concierge-wt submit, in the worktree that has them) and draft replies in your final message's deck-replies block; tell the person what is ready to publish." >&2
   exit 1
 }`
 const FIND_REAL = (tool: string) => `self=$(cd "$(dirname "$0")" && pwd)

@@ -56,8 +56,8 @@ export const CONTRACTS: Contract[] = [
     label: 'Fix mark for Publish',
     readBy: 'server/worktree/fixes.ts, server/side.ts fixRef',
     stated: 'stackSkill.ts stackContract',
-    format: 'git update-ref refs/concierge/fix/<its branch> HEAD',
-    markers: [/refs\/concierge\/fix\//],
+    format: 'concierge-wt submit --done "$wt"',
+    markers: [/refs\/concierge\/fix\//, /concierge-wt submit/],
   },
   {
     id: 'worktree-pool',

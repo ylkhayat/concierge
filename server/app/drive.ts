@@ -1,5 +1,5 @@
 // --- Drive: each PR of a stack you mark goes on to ready-to-publish by itself. Whenever one is idle (one still running when
-import { driveStepOf, fixRef, gitStep } from '../side.ts'
+import { driveStepOf, gitStep } from '../side.ts'
 import { planStack as pipelinePlan, type Member } from '../pipeline.ts'
 import { ops } from '../actions.ts'
 import { stepHash } from '../next.ts'
@@ -21,7 +21,7 @@ import { driveStack, sendReply, stackRunOf } from './stackMoves.ts'
 // asks, comments it found nothing to do about, ready (fixes committed, replies drafted). No PR waits for another: each
 // works on its own side branch, and Publish lands them and posts the replies. DRIVE_RUNS a PR at most between your words
 export const DRIVE_RUNS = 4
-export const DRIVE_FIX = `Apply the fixes for the threads you classed as fix and commit them, then mark them for Publish (git update-ref refs/concierge/fix/<the PR's branch> HEAD; never push: Publish pushes the stack together), and draft a reply on every open thread in your final message. Do not post replies or comments on GitHub: those wait for Publish. ${REPLIES_NOTE}`
+export const DRIVE_FIX = `Apply the fixes for the threads you classed as fix and commit them, then hand them to Publish (\`concierge-wt submit\` in the worktree that has them; never push: Publish pushes the stack together), and draft a reply on every open thread in your final message. Do not post replies or comments on GitHub: those wait for Publish. ${REPLIES_NOTE}`
 export const busyPr = (p: Pr) =>
   p.job?.state === 'running' || p.job?.state === 'queued' || ops.get(p.id)?.state === 'running'
 // a decision still open, as the page shows it (prNext): not one the stack agent already took up, nor one handed over
@@ -170,7 +170,7 @@ function startWhatMay() {
         else
           sendReply(
             p,
-            `Don't push: a stack is pushed together, by Publish. Mark your fix commits for it (git update-ref ${fixRef(p.head)} HEAD), then carry on to ready.`,
+            `Don't push: a stack is pushed together, by Publish. Hand your fix commits to it (\`concierge-wt submit\` in the worktree that has them), then carry on to ready.`,
           )
       })
       d.runs++

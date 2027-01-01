@@ -14,11 +14,11 @@ import { Classed, classify, type Kind, type Remedy } from './errors.ts'
 import { onceIn } from './effects.ts'
 import { landFixes, type Outcome } from './worktree/land.ts'
 import { landMerge, linkStack } from './ghstack.ts'
-import { resolveConflicts } from './worktree/resolve.ts'
+import { resolveConflicts, solveAhead } from './worktree/resolve.ts'
 import { pushLeased, rebaseStack, scratchClone, type Conflict } from './worktree/restack.ts'
 import { bus, cancel, enqueue, enqueueExplain, note, type Activity } from './runner.ts'
 import { config, patchOf, save, state, STATE_DIR, type Pr, type StackRef, heldRebase } from './store.ts'
-import { predictConflict } from './worktree/conflicts.ts'
+import { rehearse, type Clash } from './worktree/conflicts.ts'
 import { transition } from './lifecycle.ts'
 import { dropStaleNext, restack } from './github.ts'
 import { shq } from './shell.ts'
@@ -1029,17 +1029,19 @@ export function restackChain(
     all('queued')
     const git = (args: string[], cwd = repo) => step(log, 'git', args, cwd)
     const dir = await scratchClone(repo, join(WT_DIR, 'gh-stack', repo.replace(/[^\w.-]+/g, '_')))
+    // the whole stack looked through first: what will conflict is settled side by side before the rebase, which then goes past it
+    await git(['fetch', '-q', 'origin', chain[0].base, ...chain.map((p) => p.head)], dir)
+    const memory = await git(['rev-parse', '--path-format=absolute', '--git-common-dir'])
+    const settle = (wt: string) => {
+      all('resolving')
+      return resolveConflicts(wt, memory, top.id, log)
+    }
+    await solveAhead(dir, () => rehearse(dir, chain, { trunk: o.trunk, memory }).catch((): Clash[] => []), log, settle)
     all('rebasing')
-    const { old, fresh } = await rebaseStack(
-      dir,
-      chain,
-      (c: Conflict) => {
-        all('resolving')
-        log({ kind: 'text', text: `Conflicts in ${c.files.join(', ') || 'the rebase'}: the agent is resolving them` })
-        return resolveConflicts(c.worktree, top.id, log)
-      },
-      { trunk: o.trunk, log: (text) => log({ kind: 'tool', tool: 'Bash', text }) },
-    )
+    const { old, fresh } = await rebaseStack(dir, chain, (c: Conflict) => settle(c.worktree), {
+      trunk: o.trunk,
+      log: (text) => log({ kind: 'tool', tool: 'Bash', text }),
+    })
     chain.forEach((_, i) => phase(i, fresh[i] === old[i] ? 'unchanged' : 'rebased'))
     const moved = chain.flatMap((p, i) => (fresh[i] !== old[i] ? [{ p, from: old[i], to: fresh[i] }] : []))
     if (moved.length && !o.push) {
@@ -1240,6 +1242,29 @@ export async function followRemote(prs: Pr[]) {
   }
 }
 
+const looked = new Map<string, { sig: string; clashes: Clash[] }>() // a stack is looked through again only when it changed
+/** What Publish would meet in this stack as it is now, its waiting fixes included: said before anything runs. */
+async function foreseen(dir: string, stack: StackRef[]): Promise<Clash[]> {
+  const fixes = stack.map((p) => pendingFor(state.fixes, `${p.repo}#${p.number}`))
+  const tips = await sh(
+    'git',
+    ['rev-parse', ...[stack[0].base, ...stack.map((p) => p.head)].map((b) => `origin/${b}`)],
+    dir,
+  ).catch(() => '')
+  const key = `${dir}#${stack[0].number}`,
+    sig = [tips, ...fixes.flat().map((f) => f.id)].join(' ')
+  const was = looked.get(key)
+  if (was?.sig === sig) return was.clashes
+  const clashes = await rehearse(dir, stack, {
+    fixes: fixes.map((l) => l.map((f) => ({ patch: patchOf(f), subjects: f.subjects }))),
+  }).catch((e: Error) => {
+    console.warn(`stack #${stack[0].number}: not looked through for conflicts:`, e.message)
+    return []
+  })
+  looked.set(key, { sig, clashes })
+  return clashes
+}
+
 /**
  * Your stacked PRs whose base (the PR below) moved past them, after a push or a rebase down the stack: marked, never
  * pushed for you. One fetch per repo; the bottom PR (on the default branch) is never marked. It runs on after the
@@ -1257,11 +1282,16 @@ export async function markBehind(prs: Pr[]) {
   for (const repo of new Set(stacked.map((p) => p.repo))) {
     const dir = config.repos[repo],
       mine = stacked.filter((p) => p.repo === repo)
-    const ok = await sh('git', ['fetch', '-q', 'origin', ...new Set(mine.flatMap((p) => [p.base, p.head]))], dir).then(
+    const stacks = new Map(mine.map((p) => [p.stack![0].number, p.stack!]))
+    const branches = [...stacks.values()].flatMap((s) => s.flatMap((p) => [p.base, p.head]))
+    const ok = await sh('git', ['fetch', '-q', 'origin', ...new Set(branches)], dir).then(
       () => true,
       () => false,
     )
     if (!ok) continue
+    const clashes = new Map<number, string[]>()
+    for (const s of stacks.values())
+      for (const c of await foreseen(dir, s)) clashes.set(c.number, [...(clashes.get(c.number) ?? []), ...c.files])
     for (const p of mine) {
       const behind = !(await sh(
         'git',
@@ -1271,9 +1301,8 @@ export async function markBehind(prs: Pr[]) {
         () => true,
         () => false,
       ))
-      // a rebase onto the moved base is coming: say now, before any agent starts, whether it will conflict
-      const guess = behind ? await predictConflict(dir, `origin/${p.head}`, `origin/${p.base}`) : undefined
-      mark(p, behind, guess && 'files' in guess ? guess.files : undefined)
+      const files = clashes.get(p.number)
+      mark(p, behind, files && [...new Set(files)])
     }
   }
   for (const p of prs) if (!stacked.includes(p)) mark(p, false)

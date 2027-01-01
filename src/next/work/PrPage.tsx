@@ -1612,6 +1612,8 @@ function prFacts(pr: PrThreadProps['pr']): Fact[] {
         ]
       : []),
     // (CI and the branch it goes into are Details: names and values)
-    ...(pr.behindBase ? [{ k: 'Base', tone: 'wait', text: behindText(pr.predictedConflict) } as Fact] : []),
+    ...(pr.behindBase || pr.predictedConflict?.length
+      ? [{ k: 'Base', tone: 'wait', text: behindText(pr.predictedConflict) } as Fact]
+      : []),
   ]
 }

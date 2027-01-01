@@ -112,7 +112,7 @@ export function ciAsk(
       ? 'A failure a PR inherits from a PR below it is fixed once, on the PR where it starts, and named for each PR it reaches. '
       : '') +
     'A real failure: fix it with the smallest change on the PR it belongs to as it is now (`wt=$(concierge-wt origin/<branch>)`, change, commit, ' +
-    '`git update-ref refs/concierge/fix/<branch> HEAD`, `concierge-wt done "$wt"`), so Publish lands it. ' +
+    '`concierge-wt submit --done "$wt"`), so Publish lands it. ' +
     // #6042: develop broke after a merge, and the agent said "nothing to fix on this PR", handed it to another PR's agent
     // (who never did it) and re-said that on every click. The goal is green CI on the PR, wherever the cause lives
     'The goal is green CI on the PR. "Not caused by this PR" is never an answer on its own. A failure in code the PR doesn\'t touch was inherited: ' +

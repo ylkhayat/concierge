@@ -1,6 +1,7 @@
 import { draftRepos } from './drafts.ts'
 import { issueKeys } from './issues.ts'
 import { closingBlock } from './closingBlock.ts'
+import { checkFields } from './closingSchema.ts'
 import { expandResult } from './next.ts'
 // Reading an exec run (e.g. /my-exec) from its stream: per-ticket outcomes, PR links, and the live phase.
 // Pure functions: the runner feeds them lines, the tests feed them samples.
@@ -182,6 +183,16 @@ export function closingFacts(message: string): {
   // the block alone, its fields written out as lines (next.ts), up to where free text (a hand-over's brief) begins
   const said = block?.fields ? expandResult(message.slice(block.at, block.end)).split(/^HANDOVER /m)[0] : ''
   return { outcomes: outcomesIn(said), prs: prStatesIn(said) }
+}
+
+/** PRs a stack's run gives to helpers ("helpers" in its closing block): one a PR, each a run of its own. */
+export function helpersIn(text: string): { pr: number; brief: string }[] {
+  const asked = closingBlock(text)?.fields?.helpers
+  if (!Array.isArray(asked)) return []
+  const by = new Map<number, string[]>()
+  for (const h of checkFields({ helpers: asked }).fields.helpers ?? [])
+    by.set(h.pr, [...(by.get(h.pr) ?? []), h.brief.slice(0, 4000)])
+  return [...by].map(([pr, briefs]) => ({ pr, brief: briefs.join('\n') }))
 }
 
 export type Handover = { id: string; brief: string }

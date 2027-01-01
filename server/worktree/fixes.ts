@@ -7,11 +7,11 @@
 // spent, decided by content, never by author, date or subject (CLAUDE.md "A fix is a record").
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { promisify } from 'node:util'
+import { FIX_REF, headOf, SUBMITTED } from '../side.ts'
 import { groupBy, perPass } from '../onePass.ts'
 import { patchOf } from '../store.ts'
-
-export const MAILBOX = 'refs/concierge/fix/'
 
 export type Fix = {
   id: string
@@ -143,6 +143,19 @@ export async function harvest(dir: string, head: string, sha: string): Promise<H
   return { base: tip, commits, subjects, patch }
 }
 
+// the HEAD of every worktree, but one in the middle of a rebase: what it has there is a part of its work
+async function standing(git: Git): Promise<string[]> {
+  const out: string[] = []
+  for (const w of (await git(['worktree', 'list', '--porcelain']).catch(() => '')).split('\n\n')) {
+    const path = /^worktree (.+)$/m.exec(w)?.[1],
+      head = /^HEAD (\w+)$/m.exec(w)?.[1]
+    if (!path || !head) continue
+    const at = await git(['rev-parse', '--path-format=absolute', '--git-path', 'rebase-merge'], path).catch(() => '')
+    if (!at || !existsSync(at)) out.push(head)
+  }
+  return out
+}
+
 /**
  * Commits made for `head` that nobody marked: a local branch or a worktree's HEAD that sits on the PR as it is on
  * GitHub, ahead of it. An agent that committed and forgot the mark left a fix Publish could not see ("nothing to land",
@@ -158,10 +171,7 @@ export async function unmarked(dir: string, head: string): Promise<string | unde
   const tips = new Set(
     [
       ...(await git(['for-each-ref', '--format=%(objectname)', 'refs/heads']).catch(() => '')).split('\n'),
-      ...(await git(['worktree', 'list', '--porcelain']).catch(() => ''))
-        .split('\n')
-        .filter((l) => l.startsWith('HEAD '))
-        .map((l) => l.slice(5)),
+      ...(await standing(git)),
     ].filter((x) => x && x !== tip),
   )
   let best: string | undefined,
@@ -195,9 +205,12 @@ export async function drain(
 ): Promise<{ head: string; sha: string; got: Harvest }[]> {
   const git = gitIn(dir)
   const refs = (
-    await git(['for-each-ref', '--format=%(refname) %(objectname) %(committerdate:iso-strict)', MAILBOX]).catch(
-      () => '',
-    )
+    await git([
+      'for-each-ref',
+      '--format=%(refname) %(objectname) %(committerdate:iso-strict)',
+      FIX_REF,
+      SUBMITTED,
+    ]).catch(() => '')
   )
     .split('\n')
     .filter(Boolean)
@@ -207,7 +220,7 @@ export async function drain(
     // ponytail: "since" by commit time, so another machine's leftovers from long ago aren't taken; a run still going
     // that marks later is collected again when it ends (the newer fix supersedes this one)
     if (since && Date.parse(when) < Date.parse(since) - 60_000) continue
-    out.push({ head: ref.slice(MAILBOX.length), sha, got: await harvest(dir, ref.slice(MAILBOX.length), sha) })
+    out.push({ head: headOf(ref), sha, got: await harvest(dir, headOf(ref), sha) })
   }
   // a PR this run was for, with nothing marked for it: what was committed on top of it and left unmarked
   for (const head of heads) {
@@ -224,7 +237,14 @@ export async function drain(
  */
 export async function taken(dir: string, marks: { head: string; sha: string }[]) {
   const git = gitIn(dir)
-  for (const m of marks) await git(['update-ref', '-d', `${MAILBOX}${m.head}`, m.sha]).catch(() => {})
+  const refs = (
+    await git(['for-each-ref', '--format=%(refname) %(objectname)', FIX_REF, SUBMITTED]).catch(() => '')
+  ).split('\n')
+  for (const l of refs) {
+    const [ref, sha] = l.split(' ')
+    if (marks.some((m) => m.sha === sha && m.head === headOf(ref)))
+      await git(['update-ref', '-d', ref, sha]).catch(() => {})
+  }
 }
 
 /** Put a harvest in the ledger. One that holds an older pending fix's commits supersedes it; one already held is kept once. */
@@ -291,11 +311,13 @@ export async function fixTipIn(
   ledger: Fix[],
 ): Promise<{ sha?: string; from: 'ref' | 'ledger' | 'none'; gone?: string }> {
   const git = gitIn(dir),
-    ref = `${MAILBOX}${head}`
-  const tip = fixTip(
-    (await git(['rev-parse', '-q', '--verify', `${ref}^{commit}`]).catch(() => '')) || undefined,
-    ledger,
-  )
+    ref = `${FIX_REF}${head}`
+  // the last thing marked for it, of either kind
+  const marks = (
+    await git(['for-each-ref', '--sort=-refname', '--format=%(refname) %(objectname)', SUBMITTED, ref]).catch(() => '')
+  ).split('\n')
+  const last = marks.map((l) => l.split(' ')).find(([r]) => r && headOf(r) === head)
+  const tip = fixTip(last?.[1], ledger)
   if (tip.from !== 'ledger') return tip
   if (
     !(await git(['cat-file', '-e', `${tip.sha}^{commit}`]).then(

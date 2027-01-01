@@ -1,6 +1,5 @@
 // --- Concierge checks itself (audit.ts): what must never be true is found, said once on the PR or run it is about, and
 import { type Context } from 'hono'
-import { fixRef } from '../side.ts'
 import { scanSkills } from '../skillScan.ts'
 import { asRun } from '../work.ts'
 import { ops, landStack, runAction, setAlignGate } from '../actions.ts'
@@ -244,13 +243,13 @@ export async function publishStack(p: Pr): Promise<{ landing: number[]; posting:
       if (left.length && treeChain(upTo[0]).length > 1)
         void driveStack(
           upTo[0],
-          `Publish left out these fixes: redo each on its PR as it is now (\`wt=$(concierge-wt origin/<branch>)\`, the same change, commit, \`git update-ref refs/concierge/fix/<branch> HEAD\`, \`concierge-wt done "$wt"\`), or skip one whose change is already there. Don't push.\n${left.join('\n')}`,
+          `Publish left out these fixes: redo each on its PR as it is now (\`wt=$(concierge-wt origin/<branch>)\`, the same change, commit, \`concierge-wt submit --done "$wt"\`), or skip one whose change is already there. Don't push.\n${left.join('\n')}`,
           `Concierge: ${left.length} fix${left.length === 1 ? '' : 'es'} Publish left out`,
         )
       else if (left.length)
         sendReply(
           upTo[0],
-          `Publish left out your fix: ${left[0].slice(2)}. Redo it on the PR as it is now: \`wt=$(concierge-wt origin/${upTo[0].head})\`, make the same change there, commit, then \`git update-ref ${fixRef(upTo[0].head)} HEAD\` and \`concierge-wt done "$wt"\`. Don't push.`,
+          `Publish left out your fix: ${left[0].slice(2)}. Redo it on the PR as it is now: \`wt=$(concierge-wt origin/${upTo[0].head})\`, make the same change there, commit, then \`concierge-wt submit --done "$wt"\` and \`concierge-wt done "$wt"\`. Don't push.`,
         )
       // once per head: a Publish again over the same commit posts nothing again (its replies went the first time)
       // drafted replies Concierge holds: posted by it, paced, one PR after another (no agent woken to post them)

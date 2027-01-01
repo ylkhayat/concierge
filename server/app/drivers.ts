@@ -631,7 +631,7 @@ async function replan(force?: string) {
     if (dec.action === 'tell' && changes.length)
       tell(
         key,
-        `Things changed while you work (from Concierge, not the developer): ${dec.why}. Take it into account in what you do and in your closing block.`,
+        `Things changed while you work (from Concierge, not the developer): ${dec.why}.${changes.some((c) => c.kind === 'push') ? ' Put each worktree you have on such a branch on its new head: `concierge-wt sync <path>`, your commits and open changes come along.' : ''} Take it into account in what you do and in your closing block.`,
         () => {},
         false,
       )

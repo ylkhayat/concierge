@@ -89,7 +89,7 @@ test('queued (not started) is pending, not green', () =>
 test('the CI ask: every red PR with its failing checks, a marked fix per branch, never a push', () => {
   const one = ciAsk('o/r', [{ number: 7, head: 'feat-x', failing: ['lint', 'test (a)'] }], false)
   assert.match(one, /#7 \(feat-x\): lint, test \(a\)/)
-  assert.match(one, /git update-ref refs\/concierge\/fix\/<branch> HEAD/)
+  assert.match(one, /concierge-wt submit --done "\$wt"/)
   assert.match(one, /Don't push/)
   assert.match(one, /gh run rerun <run id> --failed -R o\/r/)
   assert.doesNotMatch(one, /PR #N: marked/) // a single PR ends in prose

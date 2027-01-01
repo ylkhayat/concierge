@@ -1247,7 +1247,7 @@ export function start(pr: Pr, on?: string) {
   // how a change of its reaches the PR, said on every turn: it committed seven commits on a branch of its own, was told
   // pushing is Concierge's, and nothing had told it how Concierge finds them
   if (pr.mine)
-    asked += `\n\n(${publishOn() && job.said && gateOn() ? ON_NOTE : "You never push this PR's branch and never post on GitHub: both are Concierge's Publish."} Whenever you commit a change for this PR, in the same turn mark it for Publish from the worktree that has the commit: \`git update-ref refs/concierge/fix/${pr.head} HEAD\`. Concierge takes the marked commits when your turn ends and Publish lands them. Then offer a publish step in your next moves.)`
+    asked += `\n\n(${publishOn() && job.said && gateOn() ? ON_NOTE : "You never push this PR's branch and never post on GitHub: both are Concierge's Publish."} Whenever you commit a change for this PR, in the same turn hand it to Publish: \`concierge-wt submit\`, in the worktree that has the commit (one on ${pr.head}). It brings your commits onto the branch as GitHub has it and marks them; Concierge takes them when your turn ends and Publish lands them. Then offer a publish step in your next moves.)`
   // this PR's own context goes last, at the end of its prompt: the system prompt stays the same for every review (or
   // revise) on this machine, so the next one's first call reads it from the prompt cache (execRuns.ts execNotes)
   asked +=

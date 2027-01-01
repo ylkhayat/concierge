@@ -47,6 +47,7 @@ import {
   furthest,
   goalSettings,
   handoversIn,
+  helpersIn,
   MULTI_NOTE,
   phaseOf,
   prLinksIn,
@@ -130,6 +131,7 @@ export function enqueueExec(
     brief?: string
     byYou?: boolean
     publish?: boolean
+    helps?: number
     conductor?: string // the conductor, step and attempt that start it (conductor.ts): set with the run, so a restart finds it
     step?: string
     attempt?: number
@@ -540,6 +542,8 @@ export function startExec(run: ExecRun, on?: string) {
     // the replies it drafted: Concierge posts them after Publish (replies.ts)
     // from its final message only: a block in a message on the way, or in a file it read, is not what it drafted
     if (run.role === 'stack' && final) {
+      const open = (n: number) => state.prs[`${run.repo}#${n}`]
+      run.helpers = helpersIn(text).filter((h) => open(h.pr)?.mine && !open(h.pr).closed)
       // how it left each review thread, each entry naming its PR (threads.ts)
       const concluded = [
         ...conclude((state.threads ??= {}), run.repo, threadsIn(text)),
@@ -620,7 +624,7 @@ export function startExec(run: ExecRun, on?: string) {
     cwd: config.repos[run.repo],
     repo: run.repo,
     on,
-    sideOnly: run.role === 'stack',
+    sideOnly: run.role === 'stack' || !!run.helps,
     publish: run.publish,
     onNote: !!run.byYou,
     provider: run.provider,

@@ -1,5 +1,7 @@
 // A conflict a rebase stopped on, settled by an agent: files and git only. It resolves and stages; Concierge continues.
 import { execFile } from 'node:child_process'
+import { readFile, writeFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Log } from '../actions.ts'
 import { onText } from '../chunks.ts'
@@ -10,6 +12,8 @@ import { forWork } from '../launches.ts'
 import { providerFor, spawnAgent, tokensOf } from '../providers.ts'
 import { bus, children, parseLine } from '../runner.ts'
 import { addSpend, save } from '../store.ts'
+import { sideBySide, type Clash } from './conflicts.ts'
+import { keyOf, marked, recall, remember, stagesOf } from './settled.ts'
 
 const run = promisify(execFile)
 // Docker's file sharing on a Mac reports inode and ctime inconsistently, so git takes a clean file for a changed one
@@ -40,9 +44,127 @@ const RESOLVE_STACK =
 const TRIES = 5
 const AGAIN =
   '\n\nAn earlier go ended with this still in progress: carry on from where it is (`git status` says), resolve what is left and continue until it finishes. Do the work now, in this turn.'
-/** Hand a stopped rebase to a lean agent: files and git only, nothing else. Goes again while it is still open;
- *  throws when several goes leave it stuck. */
-export async function resolveConflicts(dir: string, feedId: string, log: Log) {
+const unmerged = (dir: string) =>
+  run('git', ['ls-files', '-u', '-z'], { cwd: dir }).then((r) => stagesOf(r.stdout.split('\0')))
+// a lockfile is never merged by hand: it is made again from the package.json as it is now. The lockfile only, no
+// packages and no scripts of theirs
+const LOCKS: Record<string, string[]> = {
+  'pnpm-lock.yaml': ['pnpm', 'install', '--lockfile-only', '--ignore-scripts', '--no-frozen-lockfile'],
+  'package-lock.json': ['npm', 'install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'],
+}
+/** Settle a stopped rebase, the cheapest way first: a file that was in this same conflict before, as it was settled then
+ *  (`memory`: the git folder that keeps them, settled.ts); a lockfile, made again; the rest by a lean agent (files and
+ *  git only), again while it is still open. Throws when several goes leave it stuck. */
+export async function resolveConflicts(
+  dir: string,
+  memory: string,
+  feedId: string,
+  log: Log,
+  agent: (dir: string, feedId: string, log: Log) => Promise<void> = byAgent,
+) {
+  const files = await unmerged(dir)
+  const add = (paths: string[]) => run('git', ['--literal-pathspecs', 'add', '-A', '--', ...paths], { cwd: dir })
+  const known: string[] = []
+  for (const [path, stages] of files) {
+    const was = recall(memory, keyOf(path, stages))
+    if (!was) continue
+    await writeFile(join(dir, path), was)
+    known.push(path)
+    files.delete(path)
+  }
+  if (known.length) {
+    await add(known)
+    log({ kind: 'event', text: `Settled the way the same conflict was before, no agent asked: ${known.join(', ')}` })
+  }
+  const locks = [...files.keys()].filter((f) => LOCKS[basename(f)])
+  for (const f of locks) {
+    await run('git', ['checkout', '--ours', '--', f], { cwd: dir }).catch(() => {}) // (deleted below: made anew)
+    files.delete(f)
+  }
+  if (locks.length) await add(locks)
+  if (files.size) {
+    log({ kind: 'text', text: `Conflicts in ${[...files.keys()].join(', ')}: the agent is resolving them` })
+    await agent(dir, feedId, log)
+    const text = new Map<string, Buffer>()
+    for (const path of files.keys())
+      await readFile(join(dir, path))
+        .then((b) => text.set(path, b))
+        .catch(() => {}) // (deleted)
+    const bad = [...text].filter(([, b]) => marked(b)).map(([p]) => p)
+    if (bad.length) throw new Error(`conflict markers were left in ${bad.join(', ')}; nothing was pushed`)
+    for (const [path, b] of text) {
+      const key = keyOf(path, files.get(path))
+      if (key) remember(memory, key, b)
+    }
+  }
+  for (const f of locks) {
+    const [cmd, ...args] = LOCKS[basename(f)]
+    log({ kind: 'event', text: `${f} is made again from its package.json, not merged` })
+    await run(cmd, args, {
+      cwd: join(dir, dirname(f)),
+      timeout: 300_000,
+      env: { ...process.env, CI: '1' },
+    }).catch((e: Error & { stderr?: string }) => {
+      const why = String(e.stderr || e.message)
+        .trim()
+        .split('\n')
+        .slice(-2)
+        .join(' ')
+      throw new Error(`${f} could not be made again (${cmd}): ${why}; nothing was pushed`)
+    })
+    await add([f])
+  }
+}
+
+// agents settling conflicts at once: each reads code, none builds anything
+const ABREAST = 3
+/**
+ * Settle a stack's conflicts before its rebase starts, side by side: each in a worktree of its own, and remembered, so
+ * the rebase goes past it. Conflicts in different files are met at once; of those in one file the lowest PR's first, as
+ * the next one depends on how that went: the stack is looked through again after each round. One that isn't settled
+ * here stops the rebase as ever, and is settled there.
+ */
+export async function solveAhead(
+  dir: string,
+  look: () => Promise<Clash[]>,
+  log: Log,
+  settle: (wt: string, c: Clash) => Promise<void>,
+) {
+  const tried = new Set<string>()
+  const id = (c: Clash) => `${c.sha} ${c.onto}`
+  for (let round = 0; ; round++) {
+    const clashes = (await look()).filter((c) => c.sha && !tried.has(id(c)))
+    const now = sideBySide(clashes)
+      .map((row) => row[0])
+      .slice(0, ABREAST)
+    // one after the other is what the rebase does anyway
+    if (!now.length || (!round && now.length < 2)) return
+    log({
+      kind: 'event',
+      text: `Settling ${now.length} of ${clashes.length} conflict${clashes.length === 1 ? '' : 's'} at the same time: ${now.map((c) => `#${c.number} ${c.files.map((f) => basename(f)).join(', ')}`).join('; ')}`,
+    })
+    await Promise.all(
+      now.map(async (c, i) => {
+        tried.add(id(c))
+        const wt = `${dir}-ahead-${i}`
+        try {
+          await run('git', ['worktree', 'add', '-q', '-f', '--detach', wt, c.onto], { cwd: dir })
+          // (it stops on the conflict, which is what it is for)
+          await run('git', ['-c', 'core.hooksPath=/dev/null', 'cherry-pick', '-n', c.sha!], { cwd: wt }).catch(() => {})
+          if ((await unmerged(wt)).size) await settle(wt, c)
+        } catch (e) {
+          const why = (e as Error).message.split('\n')[0]
+          log({ kind: 'event', text: `#${c.number}: not settled ahead (${why}); the rebase will stop on it` })
+        } finally {
+          await run('git', ['worktree', 'remove', '--force', wt], { cwd: dir }).catch(() => {})
+        }
+      }),
+    )
+  }
+}
+
+/** Hand it to an agent, again while it is still open. */
+async function byAgent(dir: string, feedId: string, log: Log) {
   for (let i = 0; ; i++) {
     const errs: string[] = []
     const r = await resolveOnce(dir, feedId, log, i ? AGAIN : '', errs)
@@ -97,7 +219,8 @@ function resolveOnce(dir: string, feedId: string, log: Log, extra: string, errs:
         { cwd: dir, env: { ...process.env, ...STAT_SAFE_ENV }, purpose: 'chore' },
       ),
     )
-    children.set(`${feedId}:rebase`, child) // counts as a running job, so a restart waits for it
+    const key = `${feedId}:${basename(dir)}:rebase` // several at once in one stack (solveAhead)
+    children.set(key, child) // counts as a running job, so a restart waits for it
     let buf = '',
       signedOut = false
     onText(child.stdout, (c) => {
@@ -126,13 +249,12 @@ function resolveOnce(dir: string, feedId: string, log: Log, extra: string, errs:
     })
     child.on('error', reject)
     child.on('close', async () => {
-      children.delete(`${feedId}:rebase`)
+      children.delete(key)
       // the rebase stays open until Concierge continues it: resolved is no unmerged file left
-      const left = await run('git', ['diff', '--name-only', '--diff-filter=U'], { cwd: dir }).then(
-        (r) => r.stdout,
-        () => 'x',
+      const stuck = await unmerged(dir).then(
+        (l) => l.size > 0,
+        () => true,
       )
-      const stuck = !!left.trim()
       resolve(!stuck ? 'done' : signedOut ? 'signed-out' : 'stuck')
     })
   })

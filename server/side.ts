@@ -10,7 +10,12 @@ export const sideOf = (head: string) => `${SIDE}${head}`
 // a PR's fixes waiting for Publish, kept in the clone and never pushed by an agent: every worktree of the clone sees it, and
 // Publish's land takes them all in one coordinated push, bottom first (actions.ts landStack)
 export const FIX_REF = 'refs/concierge/fix/'
-export const fixRef = (head: string) => `${FIX_REF}${head}`
+/** Where `concierge-wt submit` marks (worktree/sync.ts): <one name per worktree taken>/<head>, so two fixes made for one
+ *  PR are two marks, and neither takes the other's place. */
+export const SUBMITTED = 'refs/concierge/submitted/'
+/** The branch a mark is for, of either kind. */
+export const headOf = (ref: string) =>
+  ref.startsWith(SUBMITTED) ? ref.slice(SUBMITTED.length).replace(/^[^/]*\//, '') : ref.slice(FIX_REF.length)
 
 /** What a stacked PR's agent is told on every run. */
 export const stackNote = (p: { head: string; stack?: { number: number }[] }) =>
@@ -18,7 +23,7 @@ export const stackNote = (p: { head: string; stack?: { number: number }[] }) =>
     ? ''
     : `
 
-This PR is one of a stack of ${p.stack.length}, and other agents work on the PRs around it at the same time. Nobody pushes a stack's branches alone: Concierge pushes the whole stack together when the person presses Publish, bottom first, in one push. So: \`git fetch origin\`, work in your worktree from origin/${p.head} (a branch named concierge/fix/${p.head} is from before: if it exists, cherry-pick its commits that ${p.head} lacks first), commit your fixes on top, and after each commit mark them for Publish with \`git update-ref ${fixRef(p.head)} HEAD\`. Never push (a push to a PR branch is refused), never rebase, restack or force-push, and never touch the other PRs' branches. Always a rebase, never a merge commit, and never ask me how to push, merge or rebase: Publish does that. In your final message say how many commits wait on ${p.head} for Publish. A reply to a reviewer names the fix by what it does. A revise here doesn't stop at sorting the threads: in the same run, apply the fixes for the ones you classed as fix, commit and mark them as above, and draft a reply on every open thread in your final message (replies wait for Publish). Still stop and ask when a thread needs a decision from me.`
+This PR is one of a stack of ${p.stack.length}, and other agents work on the PRs around it at the same time. Nobody pushes a stack's branches alone: Concierge pushes the whole stack together when the person presses Publish, bottom first, in one push. So: \`git fetch origin\`, work in your worktree from origin/${p.head} (a branch named concierge/fix/${p.head} is from before: if it exists, cherry-pick its commits that ${p.head} lacks first), commit your fixes on top, and after each commit hand them to Publish with \`concierge-wt submit\`, in that worktree. Never push (a push to a PR branch is refused), never rebase, restack or force-push, and never touch the other PRs' branches. Always a rebase, never a merge commit, and never ask me how to push, merge or rebase: Publish does that. In your final message say how many commits wait on ${p.head} for Publish. A reply to a reviewer names the fix by what it does. A revise here doesn't stop at sorting the threads: in the same run, apply the fixes for the ones you classed as fix, commit and mark them as above, and draft a reply on every open thread in your final message (replies wait for Publish). Still stop and ask when a thread needs a decision from me.`
 export const gitStep = (text: string) =>
   /^\s*(?:\W*\s*)?(?:force[- ]push|push|re-?push|rebase|restack|re-?stack|cherry-pick)\b/i.test(text) &&
   !/\b(?:repl(?:y|ies)|post|comment|review|description)\b/i.test(text)
@@ -96,5 +101,11 @@ export function demo() {
 }
 /** A stack run that ended "done" but never said `STACK done` or `STACK needs you`: it stopped mid-work (Codex ends its
  * turn while helpers' work is still owed). Unfinished, like one that failed: the page offers Continue. */
-export const stackEndedEarly = (r: { role?: string; state: string; summary?: string } | undefined) =>
-  !!r && r.role === 'stack' && r.state === 'done' && !/^\W*STACK (done|needs you)\b/m.test(r.summary ?? '')
+export const stackEndedEarly = (
+  r: { role?: string; state: string; summary?: string; helpers?: unknown[] } | undefined,
+) =>
+  !!r &&
+  r.role === 'stack' &&
+  r.state === 'done' &&
+  !r.helpers?.length &&
+  !/^\W*STACK (done|needs you)\b/m.test(r.summary ?? '')

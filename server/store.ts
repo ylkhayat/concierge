@@ -198,6 +198,8 @@ export type ExecRun = {
   phases: Record<string, string> // per ticket, when a tool call names it
   outcomes: Record<string, import('./exec.ts').Outcome>
   handovers?: import('./exec.ts').Handover[] // work it handed to other tickets (HANDOVER lines), each started as that ticket's own run
+  helpers?: { pr: number; brief: string }[] // a stack's run: PRs it gave to helpers, each a run of its own on any machine
+  helps?: number // a helper of a stack's run: the PR it works on (fenced as the stack's own run)
   prs: { repo: string; number: number; url: string }[]
   stack: string[]
   summary?: string // the run's final message
@@ -291,7 +293,7 @@ export type Pr = {
   explainAfterBase?: boolean // explain once the repo's codebase map finishes
   rebased?: { from: string; to: string } // rebased here and not pushed yet (a plan's rebase before its Publish): from GitHub's head to the rebased commit
   behindBase?: boolean // stacked on another PR whose branch moved past this one (it was pushed or rebased): needs a smart rebase
-  predictedConflict?: string[] // behind its base and a merge of the two (git merge-tree, nothing checked out) conflicts in these files: the smart rebase will hit them. Absent: none predicted or not checked
+  predictedConflict?: string[] // the files Publish would conflict on at this PR: its stack put together in memory, waiting fixes included (worktree/conflicts.ts)
   stack?: StackRef[] // GitHub's stack it is in (its `stack` object, the Stacks API), bottom (on the default branch) to top, the open PRs only; absent when alone
   lastSaid?: { summary: string; at: string; kind: string } // the last thing an agent said when a run on it ended: outlives the job slot, which the next run takes
   below?: number // the PR below it in its stack

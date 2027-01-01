@@ -521,6 +521,38 @@ ${m.brief ?? m.text}
 
 Work in a worktree of your own from ${m.at ?? 'the default branch'} (never another run's). Find the cause before the fix: the smallest change that holds. When it needs to land, commit on a branch of its own, push it and open a PR, then name it. If the blocker isn't real or isn't fixable here, say why. End with one line \`SIDE done: <what changed: branch, commit, PR>\` or \`SIDE failed: <why>\`.`
 
+/** A helper of a stack's run, on one PR of it: it may be on another machine, so it knows only this. */
+const helperPrompt = (
+  pr: Pr,
+  brief: string,
+) => `You help the agent that drives a stack of pull requests: you have one of them, PR #${pr.number} (branch ${pr.head}), and only it. Other helpers have the others.
+
+${brief}
+
+Work in \`wt=$(concierge-wt origin/${pr.head})\`: commit there, then \`concierge-wt submit --done "$wt"\`, which hands your commits to Publish. Never push, never post on GitHub, never change another PR's branch: what belongs to another PR goes in your report. A reply a comment needs goes in your report too, drafted in full with the comment's id. End with one line \`SIDE done: marked <sha>; <what changed and how you checked it>\`, \`SIDE done: nothing to change; <why>\` or \`SIDE failed: <why>\`.`
+
+/** A stack's run ended its turn with PRs for helpers: one run each, side by side, wherever there is room and the code.
+ *  The stack's agent is woken once, with what each said, when the last one ends. */
+export const startHelpers = (run: ExecRun, helpers: NonNullable<ExecRun['helpers']>): Promise<Go> =>
+  goWith(
+    `exec:${run.id}`,
+    run.repo,
+    undefined,
+    {
+      title: `Helpers on ${helpers.map((h) => `#${h.pr}`).join(', ')}`,
+      steps: helpers.map((h) => ({
+        act: 'side',
+        need: 'must',
+        text: `#${h.pr}: ${h.brief.split('\n')[0].slice(0, 120)}`,
+        brief: h.brief,
+        pr: h.pr,
+      })),
+    },
+    {},
+    {},
+    '',
+  )
+
 /** A side quest ended: its line to its go (the agent is woken once the go's last job, watch or side quest ends), or straight to whom it wakes. */
 export function sideEnded(): boolean {
   let changed = false
@@ -881,11 +913,13 @@ export async function goWith(
       if (m.act === 'job' || m.act === 'watch') startWait(key, repo, p, g, st, m)
       else if (m.act === 'side') {
         // a fresh agent, no ticket: its own id (its session is its own), woken back here when it ends (sideEnded)
+        const helps = sk && m.pr ? state.prs[`${repo}#${m.pr}`] : undefined // one PR of a stack, for its agent
         const run = enqueueExec([`SIDE-${g.id}${m.i}`], repo, false, {
-          label: 'Side quest',
+          label: helps ? `Helper on #${helps.number}` : 'Side quest',
           role: 'side',
           said: m.text,
-          prompt: sidePrompt(m, p),
+          prompt: helps ? helperPrompt(helps, m.brief ?? m.text) : sidePrompt(m, p),
+          ...(helps && { helps: helps.number }),
           byYou: true,
         })
         if (!run) throw new Error(`no clone of ${repo} here to start it in`)
@@ -1265,6 +1299,14 @@ export function startAlertsFeed() {
     if (run.state === 'done' && run.handovers?.length && !stackEndedEarly(run)) void handOver(run, run.handovers)
     // the stack's agent ended its turn with PRs still open and no STACK line: go on once by itself (a second early end
     // shows the Continue card instead)
+    if (run.state === 'done' && run.helpers?.length)
+      void startHelpers(run, run.helpers).catch((e: Error) =>
+        note(`exec:${run.id}`, {
+          at: new Date().toISOString(),
+          kind: 'error',
+          text: `The helpers didn't start: ${e.message}`,
+        }),
+      )
     if (stackEndedEarly(run) && run.said !== AUTO_GO_ON) {
       const bottom = Object.values(state.prs).find(
         (p) => p.mine && !p.closed && p.stack && p.stack.length > 1 && driveKey(p) === run.ids[0],
