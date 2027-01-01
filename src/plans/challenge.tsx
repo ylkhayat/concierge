@@ -10,6 +10,7 @@ import { Spinner } from '../design/Spinner.tsx'
 import { api } from '../lib.ts'
 import { remember } from '../query.ts'
 import type { Plan } from '../../server/plans.ts'
+import { changesOut } from './step.ts'
 
 /** Ends the challenge under way: the planner goes on without one (the strip's button and the card's). */
 export function SkipChallenge({ id }: { id: string }) {
@@ -111,7 +112,7 @@ export function ChallengePart({ p, say }: { p: Plan; say: (t: string) => unknown
               </Button>
             </Cluster>
           )}
-          {!c.told && !waits(c) && !!k.changes.length && <NotIn p={p} say={say} />}
+          {changesOut(p) > 0 && <NotIn p={p} />}
         </Stack>
         {ABOUT.map((a) => (
           <Points
@@ -126,29 +127,18 @@ export function ChallengePart({ p, say }: { p: Plan; say: (t: string) => unknown
   )
 }
 
-/** Its changes are not in the plan yet: what they wait on (the planner at work, or your answers to it), else the button. */
-function NotIn({ p, say }: { p: Plan; say: (t: string) => unknown }) {
+/** Its changes are not in the plan yet, and what they wait on; the button for it is the page's own (step.ts). */
+function NotIn({ p }: { p: Plan }) {
   const n = p.asks?.length ?? 0
   return (
-    <Cluster gap={2} className="min-h-ctl-sm text-small text-fg-2">
+    <p className="flex items-center gap-2 text-small text-fg-2">
       {p.busy ? <Spinner size="xs" /> : <Dot tone="wait" />}
-      <span>
-        {p.busy
-          ? 'The planner is at work. These are not in the plan yet.'
-          : n
-            ? `Not in the plan or its tickets yet. Answer the planner’s ${n === 1 ? 'question' : `${n} questions`} and it drafts them.`
-            : 'Not in the plan or its tickets yet.'}
-      </span>
-      {!p.busy && !n && (
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => void say('Change the plan from the challenge, as it is told above.')}
-        >
-          Draft them
-        </Button>
-      )}
-    </Cluster>
+      {p.busy
+        ? 'The planner is at work. These are not in the plan yet.'
+        : n
+          ? `Not in the plan or its tickets yet. Answer the planner’s ${n === 1 ? 'question' : `${n} questions`} and it drafts them.`
+          : 'Not in the plan or its tickets yet.'}
+    </p>
   )
 }
 

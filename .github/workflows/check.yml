@@ -38,10 +38,10 @@ jobs:
           - shell,work,work-more
           - frame
           - settings
-          - pair,views,plans
+          - pair,views
           - states
           - inbox
-          - publish,empty
+          - publish,empty,plans
           - kit
     name: ui (${{ matrix.groups }})
     steps:

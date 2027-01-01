@@ -3554,7 +3554,15 @@ const mock = http
       return json(res, { ...withRun(planP1()), challenge: challengeAsked })
     }
     const challenge = CHALLENGES[/[?&]mock=(\w+)/.exec(req.headers.referer ?? '')?.[1]] ?? challengeAsked
-    if (p === '/plans/p1') return json(res, { ...withRun(planP1()), ...(challenge && { challenge }) })
+    // ?mock=findings, todraft, tosend: the head's one button at each of its steps (src/plans/step.ts; with none, it asks for your answers)
+    const at = /[?&]mock=(findings|todraft|tosend)/.exec(req.headers.referer ?? '')?.[1]
+    if (p === '/plans/p1')
+      return json(res, {
+        ...withRun(planP1()),
+        ...(challenge && { challenge }),
+        ...(at && { asks: [], challenge: at === 'findings' ? CHALLENGES.notin : challenged }),
+        ...(at === 'tosend' && { scenario: undefined }),
+      })
     function planP1() {
       return {
         ...plan,

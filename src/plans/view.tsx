@@ -12,7 +12,17 @@ import { MODES } from '../next/work/chatModes.ts'
 import { PaneStrip } from './strip.tsx'
 import { aboutItem, answered, lastOf, nowOf, planKey, saidWith } from './dock.ts'
 import { pendingText } from '../../server/planSync.ts'
-import { Check, ExternalLink, Flag, Redo2, RefreshCw, Sparkles, Trash2, Undo2 } from 'lucide-react'
+import {
+  Check,
+  ExternalLink,
+  Flag,
+  MessageCircleQuestion,
+  Redo2,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { applyAll } from '../../server/planOps.ts'
 import type { Op, Plan } from '../../server/plans.ts'
@@ -41,6 +51,7 @@ import { refresh, remember, useApi } from '../query.ts'
 import { useQueued } from './acts.ts'
 import { PlanBar, stagesOf, verdictOf, type Stage } from './bar.tsx'
 import { SkipChallenge } from './challenge.tsx'
+import { changesOut, stepOf } from './step.ts'
 import { Chat, type Tab } from './chat.tsx'
 import { History, usePaced } from './history.tsx'
 import { Inspector } from './inspector.tsx'
@@ -58,6 +69,10 @@ function pressCreate() {
   b?.focus()
   b?.click()
 }
+
+/** The planner's questions, once their tab shows: the focus goes to the first choice. */
+const focusAsks = () =>
+  requestAnimationFrame(() => document.querySelector<HTMLElement>('#plan-asks button:not(:disabled)')?.focus())
 
 /** A plan being read: its header, the lane's bar and rows and the board's ground, still, at the sizes they will have. */
 export function PlanSkeleton({ tracks }: { tracks?: Tracks }) {
@@ -193,6 +208,9 @@ export function PlanView({
   })
   const challenge = useAct(() => api(`${path}/challenge`, {}) as Promise<Plan>, { apply: (r) => remember(path, r) })
   const syncProject = useAct(() => api(`${path}/sync`, {}) as Promise<Plan>, { apply: (r) => remember(path, r) })
+  const applyNow = useAct(() => (api(`${path}/scenario/apply`, {}) as Promise<{ plan: Plan }>).then((r) => r.plan), {
+    apply: (r) => remember(path, r),
+  })
   const addToProject = useAct(() => api(`${path}/github-project`, {}) as Promise<Plan>, {
     apply: (r) => remember(path, r),
   })
@@ -348,6 +366,7 @@ export function PlanView({
   // the scenario: the moves being tried, shown on a copy of the plan (whatIf) until Apply; each move is kept at once
   const tried = p.scenario?.ops ?? []
   const whatIf = tried.length ? applyAll(p, tried) : p
+  const step = stepOf(p) // the head's one button (step.ts)
   const setTried = (next: Op[]) => {
     remember(path, { ...p, scenario: next.length ? { ops: next, at: new Date().toISOString() } : undefined })
     sendTried(next)
@@ -415,10 +434,10 @@ export function PlanView({
     })
   const stages = stagesOf(p, fits, gh),
     stage = stages.find((s) => !s.done)
-  const step = (s: Stage) => {
+  const press = (s: Stage) => {
     // creating asks twice, on the header's own button: this step presses it (it then waits for the second press)
     if (s.id === 'linear')
-      return gh || p.team ? (tried.length ? setCreateOpen(true) : pressCreate()) : (setTeamsOn(true), setCfg('team'))
+      return gh || p.team ? (step === 'send' ? pressCreate() : setCreateOpen(true)) : (setTeamsOn(true), setCfg('team'))
     if (s.ask && !p.busy) void sayTo(s.ask)
   }
   const settings = (
@@ -637,11 +656,23 @@ export function PlanView({
           },
         ]
       : []),
-    ...(tried.length && !doneAll && !p.creating
+    // (the steps further on than the head's button, for when you mean to go past it)
+    ...(tried.length && step !== 'apply' && !p.creating
+      ? [
+          {
+            id: 'apply',
+            label: 'Apply the draft to the plan',
+            icon: Check,
+            disabled: p.busy || applyNow.pending,
+            onSelect: () => void applyNow.elsewhere(toast)(),
+          },
+        ]
+      : []),
+    ...(step !== 'send' && !doneAll && !p.creating
       ? [
           {
             id: 'create',
-            label: made ? `Write ${left} ${gh ? 'on' : 'to'} ${where}` : `Create ${gh ? 'on' : 'in'} ${where}`,
+            label: `Send the plan to ${where} as it is`,
             icon: Flag,
             disabled: !items.length || p.busy,
             onSelect: () => (gh || p.team ? setCreateOpen(true) : (setTeamsOn(true), setCfg('team'))),
@@ -851,7 +882,7 @@ export function PlanView({
           narrow={narrow}
           tab={ptab}
           onTab={setPtab}
-          calm={tried.length > 0}
+          calm={picked.length < asksNow.length}
           views={narrow ? views : undefined}
           viewValue={viewValue}
           onView={onView}
@@ -900,7 +931,7 @@ export function PlanView({
                 tight={tracks?.tight}
                 chip={{
                   stages,
-                  onStep: step,
+                  onStep: press,
                   cut: whatIf.nodes
                     .filter((n) => n.kind === 'ticket' && n.parent === LATER)
                     .map((n) => ({
@@ -968,22 +999,44 @@ export function PlanView({
                 init.primary
               ) : p.creating ? (
                 create
-              ) : tried.length ? (
-                // Publish covers everything, so it is the page's one primary; Apply only puts the draft in the plan
-                // here, so it stands beside it, outlined
-                <>
-                  <ApplyDraft
-                    quiet
-                    short={tracks?.short}
-                    p={p}
-                    whatIf={whatIf}
-                    people={people}
-                    pace={pace}
-                    toast={toast}
-                    gh={gh}
-                  />
-                  {create}
-                </>
+              ) : step === 'answer' ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={MessageCircleQuestion}
+                  tip="The planner waits for these before it goes on with the draft"
+                  onClick={() => {
+                    setPtab('asks')
+                    focusAsks()
+                  }}
+                >
+                  {tracks?.short
+                    ? `Answer ${p.asks!.length}`
+                    : `Answer ${p.asks!.length} question${p.asks!.length === 1 ? '' : 's'}`}
+                </Button>
+              ) : step === 'findings' ? (
+                <Btn
+                  variant="primary"
+                  size="sm"
+                  icon={Sparkles}
+                  act={say}
+                  tip="The planner puts what the challenge found into the draft, for you to read"
+                  onClick={() => void sayTo('Change the plan from the challenge, as it is told above.')}
+                >
+                  {tracks?.short
+                    ? `Draft ${changesOut(p)}`
+                    : `Draft ${changesOut(p)} change${changesOut(p) === 1 ? '' : 's'}`}
+                </Btn>
+              ) : step === 'apply' ? (
+                <ApplyDraft
+                  short={tracks?.short}
+                  p={p}
+                  whatIf={whatIf}
+                  people={people}
+                  pace={pace}
+                  toast={toast}
+                  gh={gh}
+                />
               ) : (
                 create
               )
@@ -991,7 +1044,7 @@ export function PlanView({
             more={[...init.items, ...(init.items.length ? [{ separator: true as const }] : []), ...moreItems]}
             moreLabel="More about this plan"
             help={{
-              what: 'A project broken down with an agent while you watch: change it in the chat, try moves as a draft, Apply when it reads right.',
+              what: 'A project broken down with an agent while you watch: change it in the chat, and one button that says the next step: answer it, apply the draft to the plan, then send the plan.',
               keys: [
                 ['⌘Z / ⇧⌘Z', 'undo and redo a change'],
                 ['drag', 'a ticket to move it, or to the foot to cut it'],
@@ -1002,10 +1055,16 @@ export function PlanView({
       >
         <History p={p} onBack={back.elsewhere(toast)} keysOnly />
         <Dialog
-          open={createOpen && !!tried.length && !doneAll}
+          open={createOpen && step !== 'send' && !doneAll}
           onClose={() => setCreateOpen(false)}
-          {...{ title: `Create ${gh ? 'on' : 'in'} ${where}` }}
-          description="The draft is not applied yet: only what is in the plan is created."
+          {...{ title: `Send to ${where} as it is` }}
+          description={`Only what is in the plan is sent. Left out: ${[
+            tried.length && 'the draft',
+            changesOut(p) && 'the changes of the challenge',
+            p.asks?.length && 'what your answers would change',
+          ]
+            .filter(Boolean)
+            .join(', ')}.`}
           size="sm"
         >
           {create}

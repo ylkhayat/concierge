@@ -184,7 +184,7 @@ export function Chat({
   // each question a part of the panel, its choices under it, and the answer on the last line, its
   // count at the start and the button at the end
   const questionsNx = asks.length > 0 && (
-    <div className="-mx-4">
+    <div className="-mx-4" id="plan-asks">
       {asks.map((a, i) => (
         <Part
           key={i}

@@ -27,7 +27,6 @@ export function ApplyDraft({
   pace,
   toast,
   gh,
-  quiet,
   short,
 }: {
   p: Plan
@@ -36,8 +35,6 @@ export function ApplyDraft({
   pace: number
   toast: Toast
   gh?: boolean
-  /** beside the page's Publish, which covers more: outlined, not the primary */
-  quiet?: boolean
   /** a head with little room (tracks.ts `short`): one word, the rest in its tooltip, so the plan's name keeps its place */
   short?: boolean
 }) {
@@ -55,11 +52,13 @@ export function ApplyDraft({
     )
   }
   const apply = {
-    variant: quiet ? 'outline' : 'primary',
+    variant: 'primary',
     size: 'sm',
     icon: Check,
     disabled: p.busy,
-    tip: p.busy ? 'It is still drafting' : short ? 'Put the draft in the plan' : undefined,
+    tip: p.busy
+      ? 'It is still drafting'
+      : `Accept the draft into the plan. Nothing leaves Concierge: ${gh ? 'GitHub' : 'Linear'} is the next step`,
     onDone: applied,
     className: 'overflow-hidden',
   } as const
