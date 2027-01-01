@@ -39,6 +39,7 @@ import {
   repoOf,
   talk as talkPlan,
   chooseDirection,
+  skipChallenge,
   publishPrd,
   undoRedo as undoRedoPlan,
   withHistory,
@@ -334,6 +335,14 @@ export function plansRoutes(app: App) {
     try {
       await chooseDirection(c.req.param('id'), String(direction ?? ''), mix)
       return c.json(withHistory(planOf(c.req.param('id'))))
+    } catch (e) {
+      return planErr(c, e)
+    }
+  })
+  // the challenge of its pitch, under way, ended by you (planChallenge.ts)
+  app.post('/plans/:id/challenge/skip', (c) => {
+    try {
+      return c.json(withHistory(skipChallenge(c.req.param('id'))))
     } catch (e) {
       return planErr(c, e)
     }

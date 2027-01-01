@@ -735,6 +735,10 @@ export const SCREENS = [
   ...['p1', 'p2', 'p3', 'i1', 'new', 'idea', 'map'].map((p) => ['plans', `plans-${p}`, `/plans?plan=${p}`, 'product']),
   // a plan's agreement, on what the code says: the directions (one bar of shares, a row each) and the findings as a board
   ['plans', 'plans-p1-code', '/plans?plan=p1&pview=prd&apart=code', 'developer'],
+  // the one challenge of a new project: under way (said in the strip), its conclusion, and a "rethink" that waits for you
+  ['plans', 'plans-p1-challenging', '/plans?plan=p1&mock=challenging', 'developer'],
+  ['plans', 'plans-p1-challenged', '/plans?plan=p1&pview=prd&apart=product&mock=challenged', 'developer'],
+  ['plans', 'plans-p1-rethink', '/plans?plan=p1&pview=prd&apart=product&mock=rethink', 'developer'],
   // a planner at work on the plan: its page's chat box says it, the rail counts it, and Agents lists it
   ['plans', 'plans-p1-planning', '/plans?plan=p1&mock=planning', 'developer'],
   ['views', 'agents-planning', '/running?mock=planning', 'developer'],

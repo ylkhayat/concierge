@@ -192,6 +192,11 @@ export function mixWords(g: Ground): string {
 export const plannedBefore = (p: Pick<Plan, 'nodes' | 'ground'>) =>
   !p.ground && p.nodes.some((n) => n.kind === 'ticket')
 
+/** Whether a change puts a new ticket on the map. */
+export function addsTicket(p: Pick<Plan, 'nodes'>, o: Op): boolean {
+  const there = 'id' in o && p.nodes.some((n) => n.id === o.id)
+  return (o.op === 'add' && (o.kind ?? 'ticket') === 'ticket' && !there) || (o.op === 'update' && o.kind === 'ticket')
+}
 /**
  * Why a change the planner drafts does not go in, as the code and your choice stand (none: it may). Only for a plan
  * whose repository can be read here (`readable`), and that had no tickets before: a ticket waits for the assessment,
@@ -199,10 +204,7 @@ export const plannedBefore = (p: Pick<Plan, 'nodes' | 'ground'>) =>
  */
 export function held(p: Pick<Plan, 'nodes' | 'ground'>, o: Op, readable: boolean): string | undefined {
   if (!readable || plannedBefore(p)) return undefined
-  const node = 'id' in o ? p.nodes.find((n) => n.id === o.id) : undefined
-  const ticket =
-    (o.op === 'add' && (o.kind ?? 'ticket') === 'ticket' && !node) || (o.op === 'update' && o.kind === 'ticket')
-  if (!ticket) return undefined
+  if (!addsTicket(p, o)) return undefined
   const id = (o as { id: string }).id
   if (!p.ground) return `add ${id}: no ticket before the code is read. Write where it stands first (op ground)`
   if (!p.ground.chosen)

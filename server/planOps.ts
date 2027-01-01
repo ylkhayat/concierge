@@ -105,6 +105,8 @@ export type Plan = {
   }
   // where the code stands for its brief, and the direction you chose (planGround.ts): written before any ticket
   ground?: import('./planGround.ts').Ground
+  // its one challenge, between the pitch and the first ticket (planChallenge.ts)
+  challenge?: import('./planChallenge.ts').Challenge
   // its agreement (prd.ts): the PRD document's text as last read or written, and where it lives in Linear
   prd?: { id?: string; url?: string; text: string; at: string }
   // the PRD as it will be once published: what Concierge added since (where the code stands, decisions), held here

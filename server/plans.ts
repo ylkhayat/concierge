@@ -10,9 +10,23 @@ import { promisify } from 'node:util'
 // How it breaks a brief down is a skill: the one picked in Settings → Skills (plan-project by default), or another per plan.
 import { mayAuto } from './publish.ts'
 import { allowedPriority, offRules, rulesFor, rulesNote, statusFor, withinRules } from './planRules.ts'
-import { skillBody, skillFor } from './method.ts'
+import { skillBody, skillFor, skillPath } from './method.ts'
 import { movedWords, restsOn, sigOf, snapshotOf, source, tracked, tracking, uses } from './deps.ts'
 import { GROUND_PROTOCOL, groundMd, groundNote, groundOf, held, mixOf, mixWords, plannedBefore } from './planGround.ts'
+import { NoAnswer } from './ask.ts'
+import { fleet } from './fleet.ts'
+import {
+  BUDGET_USD,
+  type Challenge,
+  challengeDue,
+  challengeNote,
+  challengePrompt,
+  heldByChallenge,
+  runChallenge,
+  VERDICT_WORDS,
+  waitsOnWay,
+} from './planChallenge.ts'
+import { classify } from './errors.ts'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { gql, hasKey } from './linear.ts'
@@ -20,7 +34,7 @@ import { kindOf, providerFor, spawnAgent } from './providers.ts'
 import { agentNameOfKind, MARK_TEXT, textMark } from './agentName.ts'
 import { graphFact } from './codeGraph.ts'
 import { slot } from './roles.ts'
-import { save as persist, state } from './store.ts'
+import { addSpend, save as persist, state } from './store.ts'
 import { stale } from './live.ts'
 import { onText } from './chunks.ts'
 // kept, and every open page showing it reads it again (live.ts)
@@ -125,8 +139,8 @@ export async function chooseDirection(id: string, direction: string, mix?: unkno
     return void (await talk(
       id,
       many
-        ? `Go with this mix: ${mixWords(p.ground)}. Draft the tickets in that proportion, each from its finding.`
-        : `Go with: ${d.title}. Draft the tickets for it, each from its finding.`,
+        ? `Go with this mix: ${mixWords(p.ground)}. ${(await dueNow(p)) ? 'Write the pitch for it.' : 'Draft the tickets in that proportion, each from its finding.'}`
+        : await goWith(p, d.title),
     ))
   }
   const d = p.ground.directions.find((x) => x.id === direction)
@@ -135,8 +149,10 @@ export async function chooseDirection(id: string, direction: string, mix?: unkno
   p.ground.mix = undefined
   save()
   writeGround(id)
-  await talk(id, `Go with: ${d.title}. Draft the tickets for it, each from its finding.`)
+  await talk(id, await goWith(p, d.title))
 }
+const goWith = async (p: Plan, title: string) =>
+  `Go with: ${title}. ${(await dueNow(p)) ? 'Write the pitch for it.' : 'Draft the tickets for it, each from its finding.'}`
 
 /**
  * An engineering decision for the plan's PRD, with where it came from: held in Concierge with the plan at once (no
@@ -1016,13 +1032,21 @@ function othersNote(p: Plan): string {
 // the plans a planner of THIS process is behind, from the moment one is marked busy to the moment it is not. A plan
 // that is busy in the state and not here was cut by a restart (audit.ts stuck-plan, resumeCut below)
 const working = new Set<string>()
-export const planWorking = (id: string) => working.has(id)
+/** Whether what the plan shows as at work has something behind it: its planner, its challenge. */
+export const planWorking = (id: string) => {
+  const p = planOf(id)
+  return (!p?.busy || working.has(id)) && (p?.challenge?.state !== 'running' || challenging.has(id))
+}
 /**
  * A plan a restart cut mid-answer: it is said in its conversation and your last words are run again, once. Cut a
  * second time on the same words, it stops there and says so: the way on is yours (say it again).
  */
 export function resumeCut(id: string) {
   const p = planOf(id)
+  if (p?.challenge?.state === 'running' && !challenging.has(id)) {
+    if (p.challenge.tries < 2) void startChallenge(p)
+    else endChallenge(p, { state: 'failed', error: 'A restart cut it off twice.' })
+  }
   if (!p?.busy || working.has(id)) return
   const last = p.messages.findLast((m) => m.who === 'you' && !m.quick)
   const again = !!last && p.cutAt !== last.at
@@ -1038,6 +1062,87 @@ export function resumeCut(id: string) {
     save()
   })
 }
+
+// --- its challenge (planChallenge.ts): started when the pitch is written, its conclusion given to the planner
+const challenging = new Map<string, AbortController>() // those of THIS process, by plan
+/** Whether it is to be challenged before its first ticket: only where the skill for it is installed. */
+const dueNow = async (p: Plan) =>
+  challengeDue(seenBefore(p), plans()) && !!(await skillPath(skillFor('challenge')).catch(() => undefined))
+async function startChallenge(p: Plan) {
+  const stop = new AbortController()
+  challenging.set(p.id, stop)
+  p.challenge = { state: 'running', at: new Date().toISOString(), tries: (p.challenge?.tries ?? 0) + 1 }
+  save()
+  let end: Partial<Challenge>
+  try {
+    const seen = seenBefore(p),
+      drafted = p.scenario?.ops.findLast((o) => o.op === 'prd')
+    const pitch = drafted?.op === 'prd' ? drafted.product : (partsOf(prdText(p)).product ?? '')
+    const code = await checkoutOf(p)
+    const prompt = challengePrompt(seen, pitch, await skillBody(skillFor('challenge')), code?.repo)
+    const provider = providerFor('review', code?.repo)
+    const { out, costUsd, tokens } = await runChallenge(p, prompt, {
+      provider,
+      cwd: code?.dir,
+      signal: stop.signal,
+    })
+    p.costUsd += costUsd
+    addSpend(costUsd, provider, tokens)
+    // (only Claude Code starts other agents here: another tool took the angles itself, whatever it says)
+    const alone = kindOf(provider) !== 'claude'
+    end = { state: 'done', conclusion: { ...out, ...(alone && { reviewers: 1, independent: false }) } }
+  } catch (e) {
+    if (!stop.signal.aborted) console.warn('plans: a challenge ended without a conclusion', e)
+    if (e instanceof NoAnswer) p.costUsd += e.costUsd
+    // (a limit, a network: said; a tool's own words are in the log)
+    const { kind, why } = classify((e as Error).message)
+    const capped = /max_budget/.test((e as Error).message) && `it reached its limit of $${BUDGET_USD}`
+    const said = capped || (kind !== 'unknown' && why)
+    end = { state: 'failed', ...(said && { error: said }) }
+  }
+  challenging.delete(p.id)
+  if (p.challenge?.state === 'running') endChallenge(p, end) // (else you skipped it)
+}
+function endChallenge(p: Plan, end: Partial<Challenge>) {
+  Object.assign(p.challenge!, end)
+  const k = p.challenge!.conclusion
+  p.messages.push({
+    who: 'agent',
+    text: k
+      ? `**${VERDICT_WORDS[k.verdict]}.** ${k.why}`
+      : `_This pitch was not challenged${end.error ? `: ${end.error}` : ''}._`,
+    at: new Date().toISOString(),
+  })
+  save()
+  afterChallenge(p)
+}
+/** You don't want it: it ends, and the planner goes on. */
+export function skipChallenge(id: string) {
+  const p = planOf(id)
+  if (p?.challenge?.state !== 'running') throw new Error('It is not being challenged now')
+  endChallenge(p, { state: 'skipped' })
+  challenging.get(id)?.abort()
+  return p
+}
+export const RETHINK = ['Change the pitch', 'Go on anyway']
+/** What comes of an ended challenge, once the planner is free: it is told, or for a "rethink" you are asked which way. */
+function afterChallenge(p: Plan) {
+  const c = p.challenge
+  // (on a machine that is no longer the main one, the main one goes on with it)
+  if (!c || c.state === 'running' || c.told || p.busy || !fleet.mayWrite()) return
+  if (waitsOnWay(c)) {
+    const q = 'The challenge says to rethink this project. Which way?'
+    p.asks = [{ q, options: RETHINK, pick: 0 }, ...(p.asks ?? []).filter((a) => a.q !== q)]
+    return save()
+  }
+  if (p.asks?.length) return // it asked you something: it is told with your answer
+  void talk(p.id, 'Go on from the challenge, as it is told above, and break the project down.', false, true).catch(
+    (e: Error) => {
+      p.error = e.message
+      save()
+    },
+  )
+}
 // plans whose assessment Concierge already asked for again by itself, since your last words (once each)
 const reground = new Set<string>()
 /** Your message to the planner; it answers in the background, the map changing as it writes (the page polls). */
@@ -1048,6 +1153,8 @@ export async function talk(id: string, text: string, again = false, quiet = fals
   if (!quiet && !again) reground.delete(id)
   const first = !p.sessionId
   const quick = quickSince(p.messages)
+  // (your words while a "rethink" waits are the answer to it, from its buttons or typed; not old ones run again)
+  if (!quiet && !again && waitsOnWay(p.challenge)) p.challenge!.settled = true
   // a direction answered in words (a click on the planner's question sends its title) is the choice, like the button
   const said = !p.ground?.chosen && p.ground?.directions.find((d) => text.includes(d.title))
   if (said) {
@@ -1153,8 +1260,13 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const readable = !!here && !!sha && !p.idea
   // (a plan drafted before the code was read is not held back, but it can still be read: it knows how, when asked)
   const groundSkill = readable ? await skillBody(skillFor('ground')).catch(() => '') : ''
+  const due = await dueNow(p),
+    challengeTold = challengeNote(p.challenge, due),
+    // (one under way, or waiting for which way, is told of but not done with)
+    telling = !!p.challenge && p.challenge.state !== 'running' && !waitsOnWay(p.challenge)
   const groundTold = [
     groundNote(p.ground, readable, plannedBefore(seenBefore(p))),
+    challengeTold,
     readable ? graphFact(repoOf(p)) : '',
     othersNote(p),
   ]
@@ -1251,6 +1363,7 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const turn = randomUUID().slice(0, 8)
   let drew = false
   const refused: string[] = []
+  const waited: string[] = [] // tickets that wait for the challenge: the planner is told, you are not (it goes on by itself)
   let groundTried = false
   const line = (l: string) => {
     const raw = opOf(l),
@@ -1281,8 +1394,12 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
         }
       }
     } else if (o && BOARD.has(o.op)) {
-      const no = held(seenBefore(p), o, readable) ?? draft(p, o, turn)
-      if (no) refused.push(no)
+      const seen = seenBefore(p),
+        unread = held(seen, o, readable),
+        unchallenged = unread ? undefined : heldByChallenge(seen, o, due)
+      const no = unread ?? unchallenged ?? draft(p, o, turn)
+      if (unchallenged) waited.push(unchallenged)
+      else if (no) refused.push(no)
       else drew = true
     } else if (o?.op === 'decision') void addDecision(p.id, o.text, 'planner').catch(() => {})
     else if (o) apply(p, o, 'agent')
@@ -1352,7 +1469,8 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
           .map((x) => `- ${x}`)
           .join('\n')}`
       : ''
-    p.refused = refused.length ? [...new Set(refused)].slice(0, 20) : undefined
+    const untaken = [...new Set([...refused, ...waited])]
+    p.refused = untaken.length ? untaken.slice(0, 20) : undefined
     working.delete(id)
     const said = (reply.replace(/\n{3,}/g, '\n\n').trim() + notes).trim()
     if (said || drew) p.messages.push({ who: 'agent', text: said, at: new Date().toISOString(), ...(drew && { turn }) })
@@ -1364,7 +1482,15 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       ...(said && { sessionId }),
       ...(fail && !said && { error: fail.slice(0, 300) }),
     })
+    if (!fail && telling) p.challenge!.told = true
     save()
+    // the pitch is written (or it went straight to a ticket): challenged now, once. Else an ended one goes on
+    const pitched =
+      waited.length || p.scenario?.ops.some((o) => o.op === 'prd') || !!partsOf(prdText(p)).product?.trim()
+    // (what it still asks you comes first; asked again now, as a plan may have been split from it meanwhile)
+    const ready = pitched && !p.asks?.length && (!readable || p.ground?.chosen) && fleet.mayWrite()
+    if (!fail && due && ready && challengeDue(seenBefore(p), plans())) void startChallenge(p)
+    else if (!fail) afterChallenge(p)
     // an assessment it wrote that was not kept (or kept with no directions to choose between) is asked again by
     // Concierge itself, once, with why: you are never the one to press again for a shape it got wrong
     if (groundTried && here && !fail && (!p.ground || p.ground.directions.length < 2) && !reground.has(id)) {

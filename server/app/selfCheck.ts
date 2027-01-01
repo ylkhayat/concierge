@@ -115,7 +115,7 @@ export const auditFacts = (): AuditFacts => ({
   plans: fleet.elsewhere()
     ? []
     : Object.values(state.plans ?? {})
-        .filter((p) => p.busy)
+        .filter((p) => p.busy || p.challenge?.state === 'running')
         .map((p) => ({ id: p.id, title: p.title, working: planWorking(p.id) })),
   // (only on the machine that may write the state: elsewhere a run's process is on another machine's side)
   runs: fleet.mayWrite() ? bareRuns() : [],

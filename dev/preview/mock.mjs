@@ -858,6 +858,36 @@ const PLANNING = {
   watches: [],
   kids: [],
 }
+const challenged = {
+  state: 'done',
+  at: '2026-12-20T10:00:00Z',
+  tries: 1,
+  told: true,
+  conclusion: {
+    verdict: 'change',
+    why: 'The problem is real and costs seats every month, but the first release is too big to learn from.',
+    changes: ['Start with one team, paused by an admin', 'Measure seats kept, not clicks on pause'],
+    aside: ['“People will pause to avoid paying”: billing already needs one active seat'],
+    open: ['How many customers leave because they cannot pause'],
+    reviewers: 3,
+    independent: true,
+  },
+}
+const CHALLENGES = {
+  challenging: { state: 'running', at: '2026-12-20T10:00:00Z', tries: 1 },
+  challenged,
+  rethink: {
+    ...challenged,
+    told: false,
+    conclusion: {
+      ...challenged.conclusion,
+      verdict: 'rethink',
+      why: 'Removing and inviting a member again already does most of this, and nobody asked for more.',
+      changes: ['Ask five customers what they do today before building anything'],
+      aside: [],
+    },
+  },
+}
 const json = (res, v, code = 200) => {
   res.writeHead(code, { 'content-type': 'application/json' })
   res.end(swap(JSON.stringify(v), DOCS))
@@ -3458,7 +3488,9 @@ const mock = http
       for (let t = 600; t <= PLAN_RUN_MS + 200; t += 600) setTimeout(() => stale('/plans/p1', '/plans'), t)
       return json(res, withRun(planP1()))
     }
-    if (p === '/plans/p1') return json(res, withRun(planP1()))
+    // ?mock=challenging, challenged, rethink: the one challenge of its pitch (server/planChallenge.ts), under way and done
+    const challenge = CHALLENGES[/[?&]mock=(\w+)/.exec(req.headers.referer ?? '')?.[1]]
+    if (p === '/plans/p1') return json(res, { ...withRun(planP1()), ...(challenge && { challenge }) })
     function planP1() {
       return {
         ...plan,

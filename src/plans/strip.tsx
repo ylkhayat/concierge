@@ -22,6 +22,7 @@ export function PaneStrip({
   nodes,
   onTbd,
   onDiscard,
+  skip,
 }: {
   /** the plan's boxes: a decision says which box it hangs over, and under which epic */
   nodes?: Plan['nodes']
@@ -33,8 +34,10 @@ export function PaneStrip({
   tbd?: Plan['tbd']
   onTbd: (id: string) => void
   onDiscard?: () => void
+  /** ends the challenge under way */
+  skip?: ReactNode
 }) {
-  const working = now.kind === 'working' || now.kind === 'creating'
+  const working = now.kind === 'working' || now.kind === 'creating' || now.kind === 'challenging'
   return (
     <Bar
       className="plan-strip text-small"
@@ -105,6 +108,7 @@ export function PaneStrip({
             >
               {working && <Spinner size="xs" />}
               <span className="strip-say truncate">{now.text}</span>
+              {now.kind === 'challenging' && skip}
             </span>
           )}
         </span>

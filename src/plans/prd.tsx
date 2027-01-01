@@ -31,6 +31,7 @@ import { HoverCard, Tip } from '../design/Tip.tsx'
 import { Chip } from '../design/Chip.tsx'
 import { Empty } from '../design/Empty.tsx'
 import { Tabs } from '../components/Tabs.tsx'
+import { ChallengeCard } from './challenge.tsx'
 import { openPlan } from './ties.tsx'
 import { ActBtn, Button } from '../design/Button.tsx'
 import { Stack } from '../design/layout/Stack.tsx'
@@ -149,6 +150,11 @@ export function PrdPanel({ p, say }: { p: Plan; say: (t: string) => unknown }) {
         <div className="min-h-0 flex-1 overflow-y-auto px-pane-pad py-3">
           <Slot hold={false} state={q.isLoading ? 'loading' : 'ready'} loading={loading}>
             <div key={part} className="part-in">
+              {part === 'product' && p.challenge && (
+                <div className="pb-3">
+                  <ChallengeCard p={p} say={say} />
+                </div>
+              )}
               {part === 'product' ? (
                 drafted?.op === 'prd' ? (
                   <Stack gap={2}>

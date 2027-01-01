@@ -62,6 +62,9 @@ test('the pane says one thing at a time: writing, working, a draft waiting, or n
   })
   assert.equal(nowOf({ ...base, busy: true, drafted: 4 }).text, 'Drafting · 4 so far')
   assert.equal(nowOf({ ...base, busy: true }).text, 'Reading the plan…')
+  // a challenge under way is said over the draft that waits; the planner's own work over both
+  assert.equal(nowOf({ ...base, challenging: true, drafted: 3 }).kind, 'challenging')
+  assert.equal(nowOf({ ...base, challenging: true, busy: true }).kind, 'working')
   assert.equal(nowOf({ ...base, drafted: 1 }).text, 'Draft of 1 change')
   assert.equal(nowOf({ ...base, drafted: 3 }).kind, 'draft')
   assert.deepEqual(nowOf(base), { kind: 'idle', text: 'Nothing changing' })

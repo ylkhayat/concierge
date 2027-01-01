@@ -117,6 +117,13 @@ export const FEATURES = {
     track: 'plans',
     why: 'So a plan starts from what the repository already has, and you choose the way to go',
   },
+  challenge: {
+    skill: 'challenge-plan',
+    label: 'Plans: challenging a new project',
+    hint: 'Independent reviewers on the pitch, once, before the first ticket',
+    track: 'plans',
+    why: 'So a weak project changes direction while that is still free',
+  },
   plan: {
     skill: 'plan-project',
     label: 'Plans',

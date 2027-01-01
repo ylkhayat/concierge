@@ -16,7 +16,7 @@ import { reach, type Purpose } from './launch.ts'
 import { isTimeout } from './errors.ts'
 import { LIMIT_MS, LONG_MS } from './launches.ts'
 import { kindOf, providerFor, spawnAgent, tokensOf, type AgentProcess, type ProviderId } from './providers.ts'
-import { overBudget } from './store.ts'
+import { addSpend, overBudget } from './store.ts'
 import { onText } from './chunks.ts'
 
 export type Asked<T> = {
@@ -33,11 +33,14 @@ export type Question = {
   budget?: number // most it may spend (0.2)
   model?: string // haiku
   provider?: ProviderId // who answers (the account that takes small work)
-  purpose?: Extract<Purpose, 'small' | 'assistant' | 'conductor'> // what it is for (the context it starts with is measured by purpose, launch.ts); small
+  purpose?: Extract<Purpose, 'small' | 'assistant' | 'conductor' | 'challenge'> // what it is for (the context it starts with is measured by purpose, launch.ts); small
   bare?: boolean // no tools at all (so for haiku); a larger model writing a long answer keeps its reading tools
   onPartial?: (json: string) => void // the answer as it is written, and where the time goes; never cached or shared
   now?: boolean // someone is waiting for it on screen: it doesn't queue behind the cap
   fresh?: boolean // a new answer is wanted (asked again on purpose): not from the cache, and not kept
+  tools?: string[] // only these, for a long run with agents of its own (planChallenge.ts): they get no others, and it waits for them
+  signal?: AbortSignal // ends it
+  work?: import('./launches.ts').Work // what it works for, in the list of what runs
   cwd?: string // where it reads (a repository, with its reading tools): its own process, never one started ahead
 }
 
@@ -101,6 +104,15 @@ const sha = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).diges
 /** Forget every kept answer (a test; a change of what the answers depend on). */
 export const forgetAnswers = () => {
   kept.clear()
+}
+
+/** It ended without an answer; what it cost is in today's spend already. */
+export class NoAnswer extends Error {
+  costUsd: number
+  constructor(why: string, costUsd = 0) {
+    super(why)
+    this.costUsd = costUsd
+  }
 }
 
 type Full = Required<Pick<Question, 'budget' | 'model' | 'provider' | 'bare'>> & Question
@@ -171,7 +183,7 @@ const flagsOf = (q: Full) => [
   // Haiku: no tools at all. A larger model writing a long answer (a whole skill file) never gets its structured
   // output out with no tools: it keeps its tools, minus everything that changes files or reaches out
   ...(q.bare ? [] : ['--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']),
-  ...reach({ purpose: q.purpose ?? 'small', provider: q.provider, ...(q.bare && { tools: [] }) }),
+  ...reach({ purpose: q.purpose ?? 'small', provider: q.provider, tools: q.bare ? [] : q.tools, allowed: q.tools }),
   '--disable-slash-commands',
   '--setting-sources',
   '',
@@ -226,7 +238,7 @@ function reading(child: AgentProcess): Proc {
 }
 const env = () => ({ ...process.env, ...QUIET })
 /** How long the call may take: a larger model writing a long answer needs more than a quick one. */
-const limitOf = (q: Full) => (q.bare ? LIMIT_MS[q.purpose ?? 'small']! : LONG_MS)
+const limitOf = (q: Full) => (q.bare || q.tools ? LIMIT_MS[q.purpose ?? 'small']! : LONG_MS)
 
 // --- processes started ahead. One per kind of question (its flags), for the two kinds asked most lately; each waits
 // 90 s at most, and none is started while memory is short. DECK_STANDBY=0 turns it off.
@@ -307,9 +319,12 @@ function call<T>(q: Full, cold = false): Promise<Asked<T>> {
         p = reading(
           spawnAgent(q.provider, ['-p', q.prompt, ...flagsOf(q)], {
             cwd: q.cwd ?? tmpdir(),
-            env: env(),
+            // (an agent it starts runs in the background by default, and the first result, all we read, would not wait for it)
+            env: { ...env(), ...(q.tools && { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' }) },
             purpose: q.purpose ?? 'small',
             limitMs: limitOf(q),
+            signal: q.signal,
+            work: q.work,
           }),
         )
       } catch (e) {
@@ -322,6 +337,7 @@ function call<T>(q: Full, cold = false): Promise<Asked<T>> {
     if (hot && !cold && !q.cwd) startAhead(q, sig)
     const proc = p
     let done: Asked<T> | undefined,
+      lost: Pick<Asked<T>, 'costUsd' | 'tokens'> | undefined, // what it cost without an answer
       err = '',
       partial = '',
       ready = false,
@@ -341,7 +357,9 @@ function call<T>(q: Full, cold = false): Promise<Asked<T>> {
       // a process started ahead that was gone when its question came (it said nothing at all): asked again, from nothing
       if (ahead && !heard && !isTimeout(proc.failure)) return void call<T>(q, true).then(resolve, reject)
       stats.failed++
-      reject((!err && proc.failure) || new Error(err || proc.err || 'the small model returned nothing'))
+      if (lost) addSpend(lost.costUsd, q.provider, lost.tokens) // (an answer is counted by who asked; this has none)
+      const why = err || proc.err || 'the small model returned nothing'
+      reject((!err && proc.failure) || new NoAnswer(why, lost?.costUsd))
     }
     proc.onLine = (l) => {
       heard = true
@@ -387,7 +405,10 @@ function call<T>(q: Full, cold = false): Promise<Asked<T>> {
         const m = JSON.parse(l)
         if (m.structured_output)
           done = { out: m.structured_output, costUsd: m.total_cost_usd ?? 0, provider: q.provider, tokens: tokensOf(m) }
-        else err = String(m.result ?? m.subtype)
+        else {
+          err = String(m.result ?? m.subtype)
+          lost = { costUsd: m.total_cost_usd ?? 0, tokens: tokensOf(m) }
+        }
       } catch {
         /* partial line */
       }

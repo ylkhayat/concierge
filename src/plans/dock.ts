@@ -27,13 +27,14 @@ export const saidWith = (asks: Ask[], picks: Record<number, number>, words: stri
 export type NowIn = {
   busy?: boolean
   creating?: boolean
+  challenging?: boolean // reviewers are on its pitch (server/planChallenge.ts)
   made: number // tickets in the tracker
   total: number
   /** the planner's changes so far, in the draft, the last one drawn on the board last */
   last?: { verb: 'add' | 'remove' | 'move' | 'cut' | 'link' | 'update' | 'other'; name?: string }
   drafted: number // changes waiting in the draft
 }
-export type NowLine = { kind: 'creating' | 'working' | 'draft' | 'idle'; text: string }
+export type NowLine = { kind: 'creating' | 'working' | 'challenging' | 'draft' | 'idle'; text: string }
 
 const VERB = {
   add: 'Adding',
@@ -60,6 +61,7 @@ export function nowOf(i: NowIn): NowLine {
             : 'Reading the plan…',
     }
   }
+  if (i.challenging) return { kind: 'challenging', text: 'Challenging the pitch' }
   if (i.drafted) return { kind: 'draft', text: `Draft of ${i.drafted} change${i.drafted === 1 ? '' : 's'}` }
   return { kind: 'idle', text: 'Nothing changing' }
 }

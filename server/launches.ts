@@ -228,6 +228,7 @@ export const LIMIT_MS: Record<Purpose, number | undefined> = {
   discussion: 10 * MIN,
   explain: 30 * MIN,
   planner: 30 * MIN,
+  challenge: 30 * MIN,
   chore: 90 * MIN,
 }
 /** A `small` call that writes a long answer or reads a lot first (a stack's tour, a card, a page drawn). */
@@ -255,6 +256,7 @@ export const PURPOSE_DOING: Record<string, string> = {
   agent: 'Working',
   discussion: 'Discussing',
   planner: 'Planning',
+  challenge: 'Challenging the pitch',
   explain: 'Reading the code',
   small: 'Working',
   assistant: 'Answering',

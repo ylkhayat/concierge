@@ -40,6 +40,7 @@ import { planStream } from '../planStream.ts'
 import { refresh, remember, useApi } from '../query.ts'
 import { useQueued } from './acts.ts'
 import { PlanBar, stagesOf, verdictOf, type Stage } from './bar.tsx'
+import { SkipChallenge } from './challenge.tsx'
 import { Chat, type Tab } from './chat.tsx'
 import { History, usePaced } from './history.tsx'
 import { Inspector } from './inspector.tsx'
@@ -702,6 +703,7 @@ export function PlanView({
   const nowLine = nowOf({
     busy: p.busy,
     creating: p.creating,
+    challenging: p.challenge?.state === 'running',
     made,
     total: p.nodes.length,
     last: lastOf(paced.at(-1), (x) => shown.nodes.find((n) => n.id === x)?.title),
@@ -729,6 +731,7 @@ export function PlanView({
       tbd={p.tbd}
       nodes={p.nodes}
       onTbd={setSelected}
+      skip={<SkipChallenge id={p.id} />}
       onDiscard={() => {
         const kept = tried
         setTried([])

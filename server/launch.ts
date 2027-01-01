@@ -44,6 +44,7 @@ export const PURPOSES = [
   'agent',
   'discussion',
   'planner',
+  'challenge',
   'explain',
   'small',
   'assistant',

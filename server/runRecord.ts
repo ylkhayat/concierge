@@ -107,6 +107,7 @@ export const PURPOSE_TASK: Record<string, string> = {
   discussion: 'Discuss',
   explain: 'Explain',
   planner: 'Plan',
+  challenge: 'Challenge',
   chore: 'Upkeep',
 }
 
