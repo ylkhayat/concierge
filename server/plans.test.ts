@@ -113,6 +113,20 @@ test('an existing project comes in as the map: milestones, epics, tickets, block
   assert.ok(!apply(p, { op: 'vision', text: 'new' }, 'agent')) // not the lead: no vision
 })
 
+test('a question asked again while it waits for you is one question, as it is asked now', () => {
+  const p = blank(),
+    ask = (options: string[]) => apply(p, { op: 'ask', q: 'Emails while paused?', options, pick: 0 }, 'agent')
+  ask(['All', 'Billing only', 'None'])
+  apply(p, { op: 'ask', q: 'Can the owner pause?', options: ['Yes', 'No'] }, 'agent')
+  ask(['All', 'None'])
+  assert.deepEqual(
+    p.asks?.map((a) => [a.q, a.options.length]),
+    [
+      ['Can the owner pause?', 2],
+      ['Emails while paused?', 2],
+    ],
+  )
+})
 test('the agent asks with options and suggests what is next: kept for the page, malformed ones dropped', () => {
   const p = blank()
   assert.ok(

@@ -278,8 +278,11 @@ export function apply(p: Plan, o: Op, by: 'agent' | 'you'): boolean {
   if (o.op === 'ask') {
     const options = Array.isArray(o.options) ? o.options.map(String).filter(Boolean).slice(0, 4) : []
     if (!o.q || options.length < 2) return false
-    ;(p.asks ??= []).push({
-      q: String(o.q).slice(0, 300),
+    const q = String(o.q).slice(0, 300)
+    // (asked again while it still waits for you: the same question, as it is asked now)
+    p.asks = (p.asks ?? []).filter((a) => a.q !== q)
+    p.asks.push({
+      q,
       options: options.map((x) => x.slice(0, 120)),
       ...(Number.isInteger(o.pick) && o.pick! < options.length && { pick: o.pick }),
     })
