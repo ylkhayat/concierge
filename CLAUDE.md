@@ -15,6 +15,16 @@ toward it.
 - **Any machine, same result.** A run may run on any machine of the fleet; nothing may depend on which. What a run
   leaves in a machine's clone (its fix marks) is collected into the fix ledger when it ends, on that machine. Never pin work
   to a machine to make it work.
+- **The router asks what the work needs.** One place decides where work goes (`server/machines.ts`): from the repository,
+  the account and your settings, and whether it reads code. A ticket's and a pull request's run always does (`place`). A
+  plan's step does when its feature says `code: true` (`server/features.ts`: the first reading, the challenge) or its
+  planner asks for it (`@op {"op":"code"}`): it goes to a machine that has the code (`codeAt`, `server/codeRead.ts`), or says
+  why none can. Every other turn works from what Concierge holds, on any machine. Open pull
+  requests are laid beside the code. A copy that may be behind is never called current.
+- **The clone is for reading, the worktree carries the change.** Concierge's own clones are always on the default branch
+  as GitHub has it (`bringForward`, `server/codeRead.ts`): moved when GitHub says it moved, on a timer and before a read,
+  whoever is at work; what is left in one against that is kept under `refs/concierge/kept/`. Every change is made in a
+  worktree, which starts from its branch as GitHub has it at that moment (`concierge-wt`).
 - **A fix is a record Concierge owns** (`state.fixes`, `server/fixes.ts`): patch text, replicated with the state. The
   `refs/concierge/fix/<head>` ref an agent writes is only a drop box, emptied into the ledger when its run ends. Whether a
   fix is already in is decided by content, never by author, date or subject.

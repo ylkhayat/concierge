@@ -870,6 +870,7 @@ const challenged = {
     { did: 'taken' },
     { did: 'left', how: 'The spike is already in progress.' },
   ],
+  read: { repo: 'acme/web', branch: 'main', sha: '4be19c07d2aa', pulls: ['#412', '#418'] },
   conclusion: {
     verdict: 'change',
     why: 'The idea holds, but pausing is built twice and the first two tickets deliver nothing a customer can use.',

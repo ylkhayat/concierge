@@ -163,7 +163,7 @@ function started(l: Launch) {
       ...(work?.startsWith('pr:') && { repo: work.slice(3).split('#')[0] }),
       ...(l.work?.asked && { asked: { text: kept(l.work.asked, 2000), by: 'you' as const } }),
       provider: l.provider,
-      ...(fleet.machine && { machine: fleet.machine }),
+      ...((l.on ?? fleet.machine) && { machine: l.on ?? fleet.machine }),
       at: l.at,
     }
   }

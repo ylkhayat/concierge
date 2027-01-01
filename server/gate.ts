@@ -223,6 +223,8 @@ fi
 if [ "$1" = done ]; then echo free > "$dir/.leases/$(basename "$2")"; exit 0; fi
 ref="$1"
 [ -n "$ref" ] || { echo "usage: concierge-wt <ref> | concierge-wt done <path>" >&2; exit 2; }
+# a branch is taken as GitHub has it now, not as of the last fetch (GitHub out of reach: as it was)
+case "$ref" in origin/*) g -C "$main" -c http.lowSpeedLimit=1 -c http.lowSpeedTime=20 fetch -q --no-tags origin "+refs/heads/\${ref#origin/}:refs/remotes/$ref" 2>/dev/null || true ;; esac
 sha=$(g -C "$main" rev-parse --verify -q "$ref^{commit}") || { g -C "$main" fetch -q origin; sha=$(g -C "$main" rev-parse --verify "$ref^{commit}"); }
 # one taker at a time (a lock left by a killed one goes after a minute)
 lock
@@ -322,7 +324,7 @@ export async function shrinkPool(repos: string[], idleMin = 10) {
 }
 /** Every agent run is told: worktrees come from the pool. Ones made by hand (git worktree add) piled up by the dozen. */
 export const WT_NOTE =
-  '\n\nA worktree, when you need one (another branch, a clean checkout, a before and after): `wt=$(concierge-wt origin/<branch or ref>)` gives you one from the pool, packages installed, and `concierge-wt done "$wt"` gives it back when you finish. Never `git worktree add`, and never a copy of the repository: worktrees made by hand pile up on the machine.'
+  '\n\nA worktree, when you need one (another branch, a clean checkout, a before and after): `wt=$(concierge-wt origin/<branch or ref>)` gives you one from the pool, packages installed, and `concierge-wt done "$wt"` gives it back when you finish. Never `git worktree add`, and never a copy of the repository: worktrees made by hand pile up on the machine. The clone you start in is only for reading: Concierge moves it to the newest default branch at any moment, also while you work. Make every change in a worktree; one left in the clone is taken out of it and kept under `refs/concierge/kept/`.'
 
 /** Write the hooks folder (at start, on every machine). */
 // --- the code graph (codeGraph.ts builds and owns it): where the graphs are kept, the tool, and the agents' way in ---

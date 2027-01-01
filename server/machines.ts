@@ -280,6 +280,25 @@ export function loginOk(machine: string | undefined, account: string): boolean {
   return !there || there === pinned
 }
 
+/**
+ * Where a read of `repo` on `account` may go, best first ('' is this machine), and why when nowhere: by the same matrix
+ * as a run (route), only where the account is signed in as itself and there is room. Work that needs no code never asks.
+ */
+export function codeAt(repo: string, account: string): { order: string[]; why?: string } {
+  if (!fleet.machine || fleet.elsewhere()) return { order: [''] }
+  const r = route(repo),
+    label = accountOf(account).label
+  let why = r.why
+  const order = r.order.filter((m) => {
+    const s = machines.get(m)?.status
+    if (!loginOk(m, account) || (s?.can && !s.can.includes(account))) why ??= `${label} isn't signed in on ${m}`
+    else if (m !== fleet.machine && !(s && s.running < capped(m, s.slots))) why ??= `${m} has no room now`
+    else return true
+    return false
+  })
+  return { order: order.map((m) => (m === fleet.machine ? '' : m)), why }
+}
+
 /** Why `repo`'s work on `account` can't go anywhere now, in a sentence; undefined when some machine can take it. */
 export function whyNowhere(repo: string, account: string): string | undefined {
   if (!fleet.machine) return undefined
@@ -477,6 +496,7 @@ export function serve(
           env: {
             ...(s.untrusted ? untrustedEnv() : s.sideOnly ? sideOnlyEnv() : process.env),
             ...(s.runFor && { CONCIERGE_RUN_FOR: s.runFor }),
+            ...(s.waits && { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' }),
           },
         }),
       ),

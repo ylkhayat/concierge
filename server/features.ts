@@ -10,7 +10,9 @@ export const TRACKS = {
 } as const
 export type Track = keyof typeof TRACKS
 
-// each feature: the skill it runs by default, its name, what it makes (hint), its track, and why it exists
+// each feature: the skill it runs by default, its name, what it makes (hint), its track, and why it exists. `code`: a
+// plan's step that reads the repository, so it goes to a machine that has it (machines.ts codeAt); the others work from
+// what Concierge holds, on any. A ticket's and a pull request's run always works in the code (machines.ts place)
 export const FEATURES = {
   everyRun: {
     skill: 'work-from-concierge',
@@ -114,6 +116,7 @@ export const FEATURES = {
     skill: 'assess-codebase',
     label: 'Plans: reading the code',
     hint: 'Where the code stands for a brief, before any ticket',
+    code: true,
     track: 'plans',
     why: 'So a plan starts from what the repository already has, and you choose the way to go',
   },
@@ -121,6 +124,7 @@ export const FEATURES = {
     skill: 'challenge-plan',
     label: 'Plans: challenging a new project',
     hint: 'Independent reviewers on the idea, the design and the split, once its tickets are drafted',
+    code: true,
     track: 'plans',
     why: 'So a weak project changes direction while that is still free',
   },

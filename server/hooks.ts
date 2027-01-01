@@ -103,6 +103,12 @@ export function targetsOf(
   }
 }
 
+/** The repository whose default branch a delivery says moved. */
+export const movedTrunk = (event: string, p: Payload): string | undefined =>
+  event === 'push' && p?.repository?.default_branch && p.ref === `refs/heads/${p.repository.default_branch}`
+    ? p.repository.full_name
+    : undefined
+
 /** Bad signatures: more than LIMIT a minute from one sender (or 4×LIMIT from everyone) and it is cut off till the minute ends. */
 export function badGate(limit = 10, now = () => Date.now()) {
   let windowAt = 0,

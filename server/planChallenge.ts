@@ -6,6 +6,7 @@
 import type { Plan } from './planOps.ts'
 import { mixWords } from './planGround.ts'
 import { ask } from './ask.ts'
+import { codeNote, type Code } from './codeRead.ts'
 import type { ProviderId } from './providers.ts'
 
 export type Verdict = 'start' | 'change' | 'rethink'
@@ -27,6 +28,8 @@ export type Challenge = {
   tries: number
   conclusion?: Conclusion
   error?: string // why it failed, as it is shown
+  step?: 'update' // what the plan rests on had moved: the planner brings it up to date first
+  read?: { repo: string; branch: string; sha: string; old?: string; pulls: string[] } // the code it was judged against
   settled?: boolean // a "rethink" you answered: which way is in your words
   told?: boolean // the planner has it
   took?: (Took | undefined)[] // what the planner did with each change, in their order (its op challenge)
@@ -139,7 +142,7 @@ const line = (n: Plan['nodes'][number]) => {
   return [`- ${n.id} [${facts.join(', ')}] ${n.title}`, ...more.map((x) => `  ${x}`)].join('\n')
 }
 /** The plan and its evidence, as the run gets them. `pitch`: the agreement's Product part, as it stands or as drafted. */
-export function challengePrompt(p: Plan, pitch: string, skill: string, repo?: string): string {
+export function challengePrompt(p: Plan, pitch: string, skill: string, code?: Code): string {
   const said = p.messages.filter((m) => m.who === 'you' && !m.quick).slice(0, 8)
   const g = p.ground
   return [
@@ -154,8 +157,8 @@ export function challengePrompt(p: Plan, pitch: string, skill: string, repo?: st
     p.nodes.some((n) => n.state) && 'It is under way, as the states say: judge what is not started yet.',
     g &&
       `Where the code stands for it:\n${g.findings.map((f) => `- (${f.kind}) ${f.text} [${f.files.join(', ')}]`).join('\n')}\nThe direction chosen: ${mixWords(g) || 'none'}`,
-    repo
-      ? `The evidence is the code of ${repo}, in your working directory. Nothing else can be reached from here.`
+    code
+      ? `The evidence:\n${codeNote(code)}\nNothing else can be reached from here. What a package does is in node_modules, which a search leaves out: name its folder.`
       : 'There is no code to read: judge from the plan, and say what nobody could check.',
   ]
     .filter(Boolean)
@@ -164,7 +167,11 @@ export function challengePrompt(p: Plan, pitch: string, skill: string, repo?: st
 
 export const BUDGET_USD = 3
 /** Runs it. A whole run with agents of its own, all reading only; its budget covers theirs. */
-export const runChallenge = (p: Plan, prompt: string, o: { provider: ProviderId; cwd?: string; signal: AbortSignal }) =>
+export const runChallenge = (
+  p: Plan,
+  prompt: string,
+  o: { provider: ProviderId; cwd?: string; on?: string; signal: AbortSignal },
+) =>
   ask<Conclusion>({
     prompt,
     schema: SCHEMA,

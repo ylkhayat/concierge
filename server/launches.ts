@@ -33,6 +33,7 @@ export type Launch = {
   byYou?: boolean
   open?: { cmd: string; at: string }
   busy?: () => Promise<boolean>
+  on?: string // the other machine it runs on
   asked?: { at: string; answer?: string; answeredAt?: string }
 }
 /** One line of a run's own stream, parsed (Claude Code's stream-json, or another tool's translated to it). */
@@ -84,6 +85,7 @@ export function launched(l: {
   busy?: () => Promise<boolean>
   child?: Stops
   signal?: AbortSignal
+  on?: string
 }): (e?: unknown) => void {
   const id = `l${++n}`,
     ours = ctx.getStore() ?? l.work,
@@ -99,6 +101,7 @@ export function launched(l: {
     heardAt: at,
     ...(work && { work }),
     ...(l.busy && { busy: l.busy }),
+    ...(l.on && { on: l.on }),
   }
   live.set(id, row)
   heedStop(row, l.child, l.signal)

@@ -1,8 +1,3 @@
-import { stat } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
-import { execFile } from 'node:child_process'
-import { join } from 'node:path'
-import { promisify } from 'node:util'
 // Plans: a product manager's brief, broken down with an agent into a project of epics and tickets, drawn live as a map
 // while the agent works, edited by hand, then created in Linear with its parents, dependencies and priorities.
 // The agent changes the map with op lines in its reply ("@op {json}", one per line); each is applied the moment its
@@ -10,7 +5,7 @@ import { promisify } from 'node:util'
 // How it breaks a brief down is a skill: the one picked in Settings → Skills (plan-project by default), or another per plan.
 import { mayAuto } from './publish.ts'
 import { allowedPriority, offRules, rulesFor, rulesNote, statusFor, withinRules } from './planRules.ts'
-import { skillBody, skillFor, skillPath } from './method.ts'
+import { skillBody, skillFor, skillPath, readsCode, type Feature } from './method.ts'
 import { movedWords, restsOn, sigOf, snapshotOf, source, tracked, tracking, uses } from './deps.ts'
 import { GROUND_PROTOCOL, groundMd, groundNote, groundOf, held, mixOf, mixWords, plannedBefore } from './planGround.ts'
 import { NoAnswer } from './ask.ts'
@@ -30,7 +25,9 @@ import { classify } from './errors.ts'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { gql, hasKey } from './linear.ts'
-import { kindOf, providerFor, spawnAgent } from './providers.ts'
+import { kindOf, providerFor, type ProviderId } from './providers.ts'
+import { codeAt } from './machines.ts'
+import { codeNote, codeOf, inCode, pullsIn, readyHere, spawnOn, type Code, type NoCode } from './codeRead.ts'
 import { agentNameOfKind, MARK_TEXT, textMark } from './agentName.ts'
 import { graphFact } from './codeGraph.ts'
 import { slot } from './roles.ts'
@@ -85,8 +82,6 @@ function queued<T>(id: string, f: () => Promise<T>): Promise<T> {
   )
   return r
 }
-const git = (dir: string, ...args: string[]) =>
-  promisify(execFile)('git', args, { cwd: dir, timeout: 10_000, maxBuffer: 4 << 20 }).then((r) => r.stdout.trim())
 /** The PRD as Concierge has it: what is held for it (not published yet), else the document as last read. */
 const prdText = (p: Plan) => p.prdHeld?.text || p.prd?.text || ''
 const hold = (p: Plan, text: string, product = false) => {
@@ -285,11 +280,11 @@ export async function refreshAgreement(id: string) {
   const moved = movedWords((await agreementRests(p)).rests)
   if (!moved) throw new Error('Nothing it rests on has changed')
   await keepDeps(id) // (asked once for these: what moves next shows again)
-  await talk(
-    id,
-    `What the agreement rests on changed since you wrote it: ${moved}. Read what changed, then update what no longer holds: where the code stands (op ground), your lean for each direction, and Product's part if it is touched. Say in two lines what moved and what you changed; say so if nothing needs to.`,
-  )
+  reads.add(id)
+  await talk(id, updateWords(moved))
 }
+const updateWords = (moved: string) =>
+  `What the agreement rests on changed since you wrote it: ${moved}. Read what changed, then update what no longer holds: where the code stands (op ground), your lean for each direction, and Product's part if it is touched. Say in two lines what moved and what you changed; say so if nothing needs to.`
 
 export async function prdView(id: string) {
   const p = planOf(id)
@@ -297,12 +292,13 @@ export async function prdView(id: string) {
   await queued(id, () => readPrd(p)).catch(() => {})
   save()
   // which repository its planner reads, and whether it is checked out here to be read
-  const reads = (await checkoutOf(p))?.repo
+  const repo = repoOf(p),
+    reads = repo && codeAt(repo, providerFor('review', repo)).order.length ? repo : undefined
   return {
     url: p.prd?.url,
     at: p.prd?.at,
     linear: !!p.project,
-    repo: repoOf(p),
+    repo,
     reads,
     // what is shown is what Concierge has; `held` says what of it the document does not have yet
     held: heldOf(p.prd?.text ?? '', p.prdHeld?.text, p.prdHeld?.product),
@@ -440,21 +436,24 @@ export function repoOf(
     watched[0]
   )
 }
-/** The checkout of a plan's repository on this machine, for its planner to read; none when it is not here. */
-async function checkoutOf(p: Plan): Promise<{ repo: string; dir: string } | undefined> {
-  const repo = repoOf(p),
-    dir = repo && config.repos[repo]
-  if (
-    !repo ||
-    !dir ||
-    !(await stat(dir).then(
-      (x) => x.isDirectory(),
-      () => false,
-    ))
-  )
-    return undefined
-  return { repo, dir }
+/** The code for one step of a plan: one that reads it gets it as of now, with the pull requests the plan speaks of,
+ *  wherever it can be read (or why not); any other gets what is on this machine, as it is there. */
+async function codeFor(step: Feature, p: Plan, provider: ProviderId): Promise<Code | NoCode | undefined> {
+  const repo = repoOf(p)
+  if (!repo) return
+  if (!readsCode(step)) {
+    const here = await readyHere({ repo, pulls: [], ...groundAt(p), asIs: true }).catch(() => undefined)
+    return here && { ...here, repo }
+  }
+  const nodes = seenBefore(p).nodes,
+    text = nodes.map((n) => `${n.title} ${n.description ?? ''}`).join('\n'),
+    ids = nodes.flatMap((n) => n.created?.identifier ?? []).filter((x) => /^[A-Za-z]\w*-\d+$/.test(x))
+  return codeOf({ repo, pulls: await pullsIn(repo, text, ids), ...groundAt(p) }, provider)
 }
+const groundAt = (p: Plan) => ({
+  since: p.ground?.sha,
+  files: [...new Set(p.ground?.findings.flatMap((f) => f.files))],
+})
 export function setPlan(
   id: string,
   v: Partial<Pick<Plan, 'title' | 'brief' | 'method' | 'skill' | 'team' | 'people' | 'pace' | 'vision' | 'org'>> & {
@@ -1042,6 +1041,7 @@ export const planWorking = (id: string) => {
 export function resumeCut(id: string) {
   const p = planOf(id)
   if (p?.challenge?.state === 'running' && !challenging.has(id)) {
+    if (p.challenge.step === 'update') p.busy = false // (that turn was the challenge's own: it starts again with it)
     if (p.challenge.tries < 2) void startChallenge(p)
     else endChallenge(p, { state: 'failed', error: 'A restart cut it off twice.' })
   }
@@ -1067,28 +1067,64 @@ const challenging = new Map<string, AbortController>() // those of THIS process,
 const dueNow = async (p: Plan) =>
   challengeDue(seenBefore(p), plans()) && !!(await skillPath(skillFor('challenge')).catch(() => undefined))
 async function startChallenge(p: Plan, o?: Pick<Challenge, 'before'>) {
-  const stop = new AbortController()
-  challenging.set(p.id, stop)
   const before = o ? o.before : p.challenge?.before, // (none given: one a restart cut, run again)
     tries = o ? 0 : (p.challenge?.tries ?? 0)
+  // you asked: whatever it rests on that moved is settled first. By itself: only the code (that turn costs)
+  const all = o ? 'before' in o : p.challenge?.step === 'update'
   p.challenge = {
     state: 'running',
     at: new Date().toISOString(),
     tries: tries + 1,
     ...(before && { before }),
   }
+  await judge(p, all ? 'all' : 'code')
+}
+/** One challenge under way: the code as it is now, the plan brought up to date with it if it moved, then the reviewers. */
+async function judge(p: Plan, update?: 'all' | 'code') {
+  const stop = new AbortController()
+  challenging.set(p.id, stop)
   save()
+  const skipped = () => challenging.get(p.id) !== stop
   let end: Partial<Challenge>
   try {
+    const repo = repoOf(p),
+      provider = providerFor('review', repo),
+      code = await codeFor('challenge', p, provider)
+    if (skipped()) return
+    // without the code it would only guess: it says what stops it, and you ask again
+    if (code && 'why' in code) throw new Unread(code.why)
+    if (code && p.ground) p.ground.moved = code.moved
+    const due = update === 'all' || (update === 'code' && !!code?.moved?.length),
+      moved = due && !p.busy && movedWords((await agreementRests(p)).rests)
+    if (skipped()) return
+    if (moved) {
+      if (overBudget()) throw new Unread('Today’s budget is reached')
+      p.challenge!.step = 'update'
+      reads.add(p.id)
+      save()
+      return await talk(
+        p.id,
+        `${updateWords(moved)} Change the tickets too where the code already does what they ask, or no longer fits. What you asked and is not answered yet stays asked.`,
+        false,
+        true,
+      )
+    }
     const seen = seenBefore(p),
       drafted = p.scenario?.ops.findLast((o) => o.op === 'prd')
     const pitch = drafted?.op === 'prd' ? drafted.product : (partsOf(prdText(p)).product ?? '')
-    const code = await checkoutOf(p)
-    const prompt = challengePrompt(seen, pitch, await skillBody(skillFor('challenge')), code?.repo)
-    const provider = providerFor('review', code?.repo)
+    const prompt = challengePrompt(seen, pitch, await skillBody(skillFor('challenge')), code)
+    if (skipped()) return
+    p.challenge!.read = code && {
+      repo: code.repo,
+      branch: code.branch,
+      sha: code.sha,
+      ...(code.old && { old: code.old }),
+      pulls: code.pulls.map((x) => `${x.repo === code.repo ? '' : x.repo}#${x.number}`),
+    }
     const { out, costUsd, tokens } = await runChallenge(p, prompt, {
       provider,
       cwd: code?.dir,
+      on: code?.on,
       signal: stop.signal,
     })
     p.costUsd += costUsd
@@ -1102,12 +1138,21 @@ async function startChallenge(p: Plan, o?: Pick<Challenge, 'before'>) {
     // (a limit, a network: said; a tool's own words are in the log)
     const { kind, why } = classify((e as Error).message)
     const capped = /max_budget/.test((e as Error).message) && `it reached its limit of $${BUDGET_USD}`
-    const said = capped || (kind !== 'unknown' && why)
+    const said = e instanceof Unread ? e.message : capped || (kind !== 'unknown' && why)
     end = { state: 'failed', ...(said && { error: said }) }
   }
-  if (challenging.get(p.id) !== stop) return // (you skipped it)
+  if (skipped()) return
   challenging.delete(p.id)
   endChallenge(p, end)
+}
+/** What stops a challenge before it starts, in words to show. */
+class Unread extends Error {}
+/** The planner is done bringing the plan up to date for its challenge: what it rests on is as it is now. */
+async function afterUpdate(p: Plan, ok: boolean) {
+  const stop = challenging.get(p.id)
+  delete p.challenge!.step
+  if (ok) await keepDeps(p.id).catch(() => undefined)
+  if (stop && challenging.get(p.id) === stop) await judge(p) // (else you skipped it)
 }
 /** You ask for one, on any project, as often as you like: it is judged as it stands. */
 export async function challengeNow(id: string) {
@@ -1125,7 +1170,7 @@ export async function challengeNow(id: string) {
 function endChallenge(p: Plan, end: Partial<Challenge>) {
   const k = end.conclusion,
     before = p.challenge!.before
-  p.challenge = !k && before ? before : { ...p.challenge!, ...end, before: undefined }
+  p.challenge = !k && before ? before : { ...p.challenge!, ...end, before: undefined, step: undefined }
   p.messages.push({
     who: 'agent',
     text: k
@@ -1165,11 +1210,25 @@ function afterChallenge(p: Plan) {
 }
 // plans whose assessment Concierge already asked for again by itself, since your last words (once each)
 const reground = new Set<string>()
+// plans whose next turn reads the code: it asked for it, or what it wrote is brought up to date
+const reads = new Set<string>()
 /** Your message to the planner; it answers in the background, the map changing as it writes (the page polls). */
 export async function talk(id: string, text: string, again = false, quiet = false) {
   const p = planOf(id)
   if (!p) throw new Error('No such plan')
   if (p.busy) throw new Error('It is still working')
+  try {
+    await turn(p, text, again, quiet)
+  } catch (e) {
+    // it never started: nothing is at work on it
+    working.delete(id)
+    Object.assign(p, { busy: false, live: undefined, error: (e as Error).message })
+    save()
+    throw e
+  }
+}
+async function turn(p: Plan, text: string, again: boolean, quiet: boolean) {
+  const id = p.id
   if (!quiet && !again) reground.delete(id)
   const first = !p.sessionId
   const quick = quickSince(p.messages)
@@ -1190,32 +1249,28 @@ export async function talk(id: string, text: string, again = false, quiet = fals
   // a new session after the old one was lost (another machine of the fleet, or cleaned up): the conversation so far
   const earlier = again
     ? `Your earlier session is gone, so here is the conversation so far, oldest first:\n${p.messages
-        .slice(-17, -1)
+        .slice(quiet ? -16 : -17, quiet ? undefined : -1) // (your words just now are below; its own brief is not among them)
         .filter((m) => !m.quick)
         .map((m) => `${m.who === 'you' ? 'Them' : 'You'}: ${m.text.replace(/\s+/g, ' ').slice(0, 900)}`)
         .join('\n')}\n\n---\n\n`
     : ''
+  // the turn a challenge runs first, to bring the plan up to date: it ends when that is skipped
+  const forChallenge = p.challenge?.state === 'running' && p.challenge.step === 'update'
+  const stop = forChallenge ? challenging.get(id)?.signal : undefined
   // its last questions and suggestions are answered by this message: the reply brings new ones
   working.add(id)
   Object.assign(p, {
     busy: true,
     live: '',
     error: undefined,
-    asks: [],
+    ...(!forChallenge && { asks: [] }), // (nothing of yours in that one: what it asked you is still asked)
     suggest: [],
     gaps: [],
     at: new Date().toISOString(),
   })
   save()
   // the method is the planning skill picked for this plan, else the one in Settings → Skills (method.ts)
-  const skill = p.idea
-    ? ''
-    : await skillBody(p.skill || slot('plan')).catch((e: Error) => {
-        working.delete(id)
-        Object.assign(p, { busy: false, error: e.message })
-        save()
-        throw e
-      })
+  const skill = p.idea ? '' : await skillBody(p.skill || slot('plan'))
   // a big project's map: each item short (its description cut), and Linear's own marked by its state
   // the map as drafted so far, and which items the draft changes
   const seen = p.scenario?.ops.length ? applyAll(p, p.scenario.ops) : p
@@ -1269,15 +1324,17 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   // what this turn reads is what the agreement it writes rests on (deps.ts): recorded from here on
   const read = tracking()
   planReads(p, org)
-  const here = await checkoutOf(p)
-  // the commit it reads now, and what moved under an assessment made at an earlier one
-  const sha = here ? await git(here.dir, 'rev-parse', 'HEAD').catch(() => '') : ''
-  if (here && p.ground && sha && p.ground.sha !== sha) {
-    const files = [...new Set(p.ground.findings.flatMap((f) => f.files))]
-    const moved = await git(here.dir, 'diff', '--name-only', p.ground.sha, sha, '--', ...files).catch(() => '')
-    p.ground.moved = moved ? moved.split('\n').slice(0, 20) : undefined
-  }
-  const readable = !!here && !!sha && !p.idea
+  // what it needs decides where it runs (features.ts `code`): the first reading of the code, and one asked for, go where
+  // the code is; any other turn works from what Concierge holds, with the code beside it when it is on this machine
+  const repo = repoOf(p),
+    provider = providerFor('review', repo),
+    needs = !p.idea && (reads.has(id) || (!p.ground && !plannedBefore(seenBefore(p))))
+  const found = await codeFor(needs ? 'ground' : 'plan', p, provider),
+    here = found && 'sha' in found ? found : undefined,
+    sha = here?.sha
+  if (here && p.ground) p.ground.moved = here.moved
+  const readable = !!here && !p.idea
+  const grounded = readable || !!p.ground // (read before: what was found still decides the tickets)
   // (a plan drafted before the code was read is not held back, but it can still be read: it knows how, when asked)
   const groundSkill = readable ? await skillBody(skillFor('ground')).catch(() => '') : ''
   const due = await dueNow(p),
@@ -1285,16 +1342,18 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const groundTold = [
     groundNote(p.ground, readable, plannedBefore(seenBefore(p))),
     challengeTold,
-    readable ? graphFact(repoOf(p)) : '',
+    readable && !here.on ? graphFact(repo) : '', // (the graph of this machine)
     othersNote(p),
   ]
     .filter(Boolean)
     .join('\n\n')
   const repoNote = here
-    ? `This plan is for the repository ${here.repo}, checked out in your working directory. Read it before you shape or size work (its README and CLAUDE.md, how it is laid out, the code a ticket would touch) and let what is there decide the tickets: name the real modules and files, say what exists already, size by what you saw. You only read: nothing in it is changed.\n\n---\n\n`
-    : repoOf(p)
-      ? `This plan is for the repository ${repoOf(p)}. It is not checked out on this machine, so you cannot read it now: say so where a ticket's size or shape rests on code you have not seen.\n\n---\n\n`
-      : ''
+    ? `${codeNote(here)}\nThis plan is for it. Read it before you shape or size work (its README and CLAUDE.md, how it is laid out, the code a ticket would touch) and let what is there decide the tickets: name the real modules and files, say what exists already, size by what you saw. You only read: nothing in it is changed.\n\n---\n\n`
+    : !repo
+      ? ''
+      : found && 'why' in found
+        ? `This plan is for the repository ${repo}. Its code can't be read now (${found.why}): say so where a ticket's size or shape rests on code you have not seen.\n\n---\n\n`
+        : `This plan is for the repository ${repo}. Its code is not in this turn; work from what is below. When the answer needs the code itself, write only this line, and the turn runs again where the code is: @op {"op":"code"}\n\n---\n\n`
   const out = p.idea ? [] : leftOut(p)
   const outNote = out.length
     ? `Removed in the draft and in no other plan (no plan was made for them; they can still be split out by id, though they are off the map): ${out.map((n) => `${n.id} "${n.title}"`).join(', ')}. If the product manager meant any of them for a plan of its own, make it now with op spinoff; saying so in the PRD makes no plan.\n\n---\n\n`
@@ -1306,9 +1365,8 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     : `${earlier}${umbrella ? `${umbrella}\n\n---\n\n` : ''}${repoNote}${groundTold ? `${groundTold}\n\n---\n\n` : ''}${told}${outNote}${quick ? `${quick}\n\n---\n\n` : ''}${agreed}\n\n---\n\n${ready ? `${ready}\n\n---\n\n` : ''}${proj ? `${proj}\n---\n\n` : ''}${appetite ? `${appetite}\n\n---\n\n` : ''}${tiesText(p, plans()) ? `${tiesText(p, plans())}\n\n---\n\n` : ''}${flowText(p, plans()) ? `${flowText(p, plans())}\n\n---\n\n` : ''}${first ? `The brief, "${p.title}":\n${p.brief || '(none yet: ask for one)'}\n\n---\n\n` : ''}The map now: ${map}\n\n---\n\n${text}`
   const sessionId = p.sessionId ?? randomUUID()
   // its repository, to read while it plans (never to change): in its checkout here, with the reading tools
-  const code = await checkoutOf(p)
-  const provider = providerFor('review', code?.repo)
-  const child = spawnAgent(
+  const child = spawnOn(
+    here?.on,
     provider,
     [
       '-p',
@@ -1320,26 +1378,20 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       '--append-system-prompt',
       p.idea
         ? IDEA_PROTOCOL
-        : `${PROTOCOL}\n\nThis workspace's rules:\n${rulesNote(rules)}${reachNote('planner', ws)}\n\nMethod: ${p.method}${p.method === 'waterfall' ? ' (phases as milestones, in order)' : ' (epics of thin slices)'}. How to break it down, from the planning skill:\n${skill}${readable ? `\n\nThis plan starts from the code. More ops:\n${GROUND_PROTOCOL}${groundSkill ? `\nHow to read the repository for it:\n${groundSkill}` : ''}` : ''}`,
+        : `${PROTOCOL}\n\nThis workspace's rules:\n${rulesNote(rules)}${reachNote('planner', ws)}\n\nMethod: ${p.method}${p.method === 'waterfall' ? ' (phases as milestones, in order)' : ' (epics of thin slices)'}. How to break it down, from the planning skill:\n${skill}${grounded ? `\n\nThis plan starts from the code. More ops:\n${GROUND_PROTOCOL}${groundSkill ? `\nHow to read the repository for it:\n${groundSkill}` : ''}` : ''}`,
       // no tools of its own; the connectors you let into discussions and plans (a meeting's transcript, Linear, Sentry…)
       ...reach({
         purpose: 'planner',
         provider,
         repo: ws,
-        tools: code ? ['Read', 'Grep', 'Glob', 'Bash'] : [],
+        tools: here ? ['Read', 'Grep', 'Glob', 'Bash'] : [],
         allowed: [
-          ...(code
+          ...(here
             ? [
+                // (no git: it reads what others wrote, and git's own flags write files and run commands)
                 'Read',
                 'Grep',
                 'Glob',
-                'Bash(git log:*)',
-                'Bash(git show:*)',
-                'Bash(git diff:*)',
-                'Bash(git branch -r:*)',
-                'Bash(git branch -a:*)',
-                'Bash(git for-each-ref:*)',
-                'Bash(git ls-remote:*)',
                 'Bash(ls:*)',
                 'Bash(concierge-code:*)',
               ]
@@ -1357,9 +1409,10 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       ...(first ? ['--session-id', sessionId] : ['--resume', sessionId]),
     ],
     {
-      cwd: code?.dir ?? tmpdir(),
+      cwd: here?.dir ?? tmpdir(),
       purpose: 'planner',
       runFor: `plan:${id}`,
+      signal: stop,
       work: { label: p.title, ...(!quiet && { asked: text }) },
     },
   )
@@ -1381,7 +1434,8 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
   const turn = randomUUID().slice(0, 8)
   let drew = false
   const refused: string[] = []
-  let groundTried = false
+  let groundTried = false,
+    wantsCode = false // it found it needs the code: the turn runs again where that is
   const line = (l: string) => {
     const raw = opOf(l),
       o = raw && withinRules(raw, rules)
@@ -1395,9 +1449,9 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     } else if (o?.op === 'ground') {
       // where the code stands: each finding checked against the checkout, kept at once (not a draft), then in the PRD
       groundTried = true
-      if (!here || !sha) refused.push('ground: this plan has no repository checked out here to read')
+      if (!here || !sha) refused.push('ground: the code was not there to read in this turn')
       else {
-        const g = groundOf(o, (f) => existsSync(join(here.dir, f)), sha, new Date().toISOString(), p.ground)
+        const g = groundOf(o, (f) => inCode(here, f), sha, new Date().toISOString(), p.ground)
         refused.push(...g.refused)
         if (g.ground) {
           // the direction chosen stays while it is still one of them
@@ -1411,10 +1465,11 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
         }
       }
     } else if (o && BOARD.has(o.op)) {
-      const no = held(seenBefore(p), o, readable) ?? draft(p, o, turn)
+      const no = held(seenBefore(p), o, grounded) ?? draft(p, o, turn)
       if (no) refused.push(no)
       else drew = true
     } else if (o?.op === 'challenge') tookChange(p.challenge, o)
+    else if (o?.op === 'code') wantsCode = !needs && !here
     else if (o?.op === 'decision') void addDecision(p.id, o.text, 'planner').catch(() => {})
     else if (o) apply(p, o, 'agent')
     else reply += `${l}\n`
@@ -1472,6 +1527,8 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
     if (done) return
     done = true
     clearTimeout(saveSoon)
+    if (stop?.aborted) fail = undefined // (you skipped it: that is no failure)
+    if (forChallenge) addSpend(cost, provider) // (Concierge started it by itself: in the day's budget)
     // a provider that doesn't stream: its whole answer, read at once
     if (!streamed && final) for (const l of final.split('\n')) line(l)
     else if (pending) line(pending)
@@ -1495,8 +1552,21 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       ...(said && { sessionId }),
       ...(fail && !said && { error: fail.slice(0, 300) }),
     })
+    reads.delete(id)
+    if (wantsCode && !fail) {
+      reads.add(id)
+      save()
+      return void talk(id, `The code can be read now. Go on with what you were asked: ${text}`, false, true).catch(
+        (e: Error) => {
+          p.error = e.message
+          save()
+        },
+      )
+    }
     if (!fail && challengeTold) p.challenge!.told = true
     save()
+    // brought up to date for its challenge, which goes on now
+    if (p.challenge?.step === 'update' && p.challenge.state === 'running') return void afterUpdate(p, !fail)
     // its first tickets are drafted: challenged now, once. Else an ended one goes on
     const first = due && !p.challenge && seenBefore(p).nodes.some((n) => n.kind === 'ticket')
     if (!fail && first && fleet.mayWrite()) void startChallenge(p, {})
@@ -1525,9 +1595,11 @@ Mark the ticket that covers one with "covers":["id"]. Uncovered ones belong in y
       working.delete(id)
       Object.assign(p, { busy: false, live: undefined, sessionId: undefined })
       save()
-      void talk(id, text, true).catch((e: Error) => {
-        Object.assign(p, { busy: false, error: e.message })
+      if (stop?.aborted) return
+      void talk(id, text, true, quiet).catch((e: Error) => {
+        p.error = e.message
         save()
+        if (forChallenge && !stop?.aborted) void afterUpdate(p, false)
       })
       return
     }

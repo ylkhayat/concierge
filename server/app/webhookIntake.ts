@@ -2,9 +2,18 @@
 import { execFile } from 'node:child_process'
 import { setTerminal } from '../actions.ts'
 import { ghCall, pollPrs, setOnStacks, slowedUntil } from '../github.ts'
-import { coalescer, listen, targetsOf, type Handler as HookHandler, type Target as HookTarget } from '../hooks.ts'
+import {
+  coalescer,
+  listen,
+  movedTrunk,
+  targetsOf,
+  type Handler as HookHandler,
+  type Target as HookTarget,
+} from '../hooks.ts'
 import { pingHook } from '../hookSetup.ts'
 import { fleet } from '../fleet.ts'
+import { branchMoved } from '../codeRead.ts'
+import { ask } from '../machines.ts'
 import { bus, note, enqueueBase, pump } from '../runner.ts'
 import { loadBase } from '../explain.ts'
 import { git } from '../atlas.ts'
@@ -69,6 +78,12 @@ export const hookHandler: HookHandler = {
       headSha: p.headSha,
       closed: p.closed,
     }))
+    // a default branch moved: every machine's own clone of it follows at once (codeRead.ts)
+    const repo = movedTrunk(event, payload)
+    if (repo) {
+      unawaited('code', branchMoved(repo))
+      unawaited('code', ask('branch-moved', { repo }))
+    }
     for (const t of targetsOf(event, payload, { me: state.me?.login, tracked }).targets) hookCoalesce.add(t)
   },
 }

@@ -186,6 +186,7 @@ export type Op = { turn?: string; because?: Because[] } & (
   | { op: 'prd'; product: string; why?: string }
   | { op: 'challenge'; n: number; did: string; how?: string } // what it did with one change of the challenge (planChallenge.ts tookChange)
   | { op: 'decision'; text: string }
+  | { op: 'code' } // it needs the code for this, and it is not in this turn: the turn runs again where it is (machines.ts codeAt)
   // where the code stands and the ways to go (planGround.ts): checked against the repository, kept on the plan and in the PRD
   | { op: 'ground'; findings: unknown; directions: unknown }
   | import('./ideas.ts').IdeaOp // an idea's name, brief, size (ideas.ts)

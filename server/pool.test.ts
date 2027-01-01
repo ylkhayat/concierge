@@ -56,6 +56,30 @@ test('concierge-wt hands out a worktree per run, reuses a given-back one, and ke
   assert.equal(git(work, 'show', `${kept}:left.txt`), 'x')
 })
 
+test('a worktree starts from its branch as GitHub has it now, and as it was when GitHub is out of reach', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pool-test-')),
+    origin = join(root, 'origin.git'),
+    work = join(root, 'work'),
+    other = join(root, 'other'),
+    tool = join(root, 'concierge-wt')
+  git(root, 'init', '-q', '--bare', origin)
+  git(root, 'clone', '-q', origin, work)
+  git(work, 'checkout', '-q', '-b', 'a')
+  commit(work, 'a.txt', 'a\n')
+  git(work, 'push', '-q', 'origin', 'a')
+  git(root, 'clone', '-q', '-b', 'a', origin, other)
+  commit(other, 'a2.txt', 'pushed from elsewhere\n')
+  git(other, 'push', '-q', 'origin', 'a')
+  const now = git(other, 'rev-parse', 'HEAD')
+  writeFileSync(tool, POOL_SCRIPT(join(root, 'pool')))
+  chmodSync(tool, 0o755)
+  const take = () =>
+    execFileSync(tool, ['origin/a'], { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  assert.equal(git(take(), 'rev-parse', 'HEAD'), now)
+  git(work, 'remote', 'set-url', 'origin', join(root, 'gone.git'))
+  assert.equal(git(take(), 'rev-parse', 'HEAD'), now)
+})
+
 test('concierge-wt takes the free worktree closest to the ref, and waits for one when the pool is full', async () => {
   const root = mkdtempSync(join(tmpdir(), 'pool-test-')),
     origin = join(root, 'origin.git'),

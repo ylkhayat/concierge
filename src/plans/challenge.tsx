@@ -67,7 +67,9 @@ function NoConclusion({ p }: { p: Plan }) {
       {on ? <Spinner size="xs" /> : <ShieldQuestion aria-hidden className="size-4 shrink-0" />}
       <span className="min-w-0 flex-1">
         {on
-          ? 'Independent reviewers are challenging this plan.'
+          ? c.step === 'update'
+            ? 'Bringing the plan up to date before it is challenged.'
+            : 'Independent reviewers are challenging this plan.'
           : `This plan was not challenged${c.error ? `: ${c.error}` : '.'}`}
       </span>
       {on && <SkipChallenge id={p.id} />}
@@ -92,6 +94,9 @@ export function ChallengePart({ p, say }: { p: Plan; say: (t: string) => unknown
               {k.independent
                 ? `${k.reviewers} independent reviewer${k.reviewers === 1 ? '' : 's'}`
                 : 'One agent, so not independent'}
+              {c.read && ` · read ${c.read.branch} at ${c.read.sha.slice(0, 9)}`}
+              {c.read?.old && ', which may be behind GitHub'}
+              {!!c.read?.pulls.length && ` and ${c.read.pulls.join(', ')}`}
             </span>
           </Cluster>
           <p className="type-reading text-fg-1">{k.why}</p>

@@ -36,6 +36,7 @@ import { checkSignIns, lapsedSignIns, signedIn } from '../signin.ts'
 import { SECRETS_FILE } from '../scrub.ts'
 import { applyConnectors } from '../connections.ts'
 import { poolHere } from '../pool.ts'
+import { branchMoved, readyHere as codeReady } from '../codeRead.ts'
 import { accountOf, accounts, identityOf } from '../providers.ts'
 import { drain as drainFixes, taken as takenFixes } from '../fixes.ts'
 import { jobCheck, jobText, startJob, type Watch } from '../watch.ts'
@@ -519,6 +520,8 @@ export function startStream() {
       ...replicaExtras,
       // a run here for the control plane ended: the fixes it marked, as patch text, for the ledger there (fixes.ts)
       pool: async () => poolHere(),
+      'plan-code': (w: Parameters<typeof codeReady>[0]) => codeReady(w),
+      'branch-moved': (w: { repo: string }) => branchMoved(w.repo).then(() => ({ ok: true })),
       // a run the control plane placed here died because this machine's claude CLI can't start: repaired here (cliRepair.ts)
       'repair-cli': async () => (await import('../cliRepair.ts')).repairOnce(),
       // a job the control plane sends here (this machine is the one on your VPN): started, checked and ended here (watch.ts)

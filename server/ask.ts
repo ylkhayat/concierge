@@ -18,6 +18,7 @@ import { LIMIT_MS, LONG_MS } from './launches.ts'
 import { kindOf, providerFor, spawnAgent, tokensOf, type AgentProcess, type ProviderId } from './providers.ts'
 import { addSpend, overBudget } from './store.ts'
 import { onText } from './chunks.ts'
+import { spawnOn } from './codeRead.ts'
 
 export type Asked<T> = {
   out: T
@@ -42,6 +43,7 @@ export type Question = {
   signal?: AbortSignal // ends it
   work?: import('./launches.ts').Work // what it works for, in the list of what runs
   cwd?: string // where it reads (a repository, with its reading tools): its own process, never one started ahead
+  on?: string // the other machine `cwd` is on (codeRead.ts)
 }
 
 /** A quick call's CLI without its background traffic (update checks, telemetry): ~1s less a call, most of it at exit. */
@@ -317,10 +319,11 @@ function call<T>(q: Full, cold = false): Promise<Asked<T>> {
     else {
       try {
         p = reading(
-          spawnAgent(q.provider, ['-p', q.prompt, ...flagsOf(q)], {
+          spawnOn(q.on, q.provider, ['-p', q.prompt, ...flagsOf(q)], {
             cwd: q.cwd ?? tmpdir(),
             // (an agent it starts runs in the background by default, and the first result, all we read, would not wait for it)
-            env: { ...env(), ...(q.tools && { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' }) },
+            env: env(),
+            waits: !!q.tools,
             purpose: q.purpose ?? 'small',
             limitMs: limitOf(q),
             signal: q.signal,

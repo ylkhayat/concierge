@@ -70,6 +70,7 @@ export type Spawn = {
   sideOnly?: boolean
   runFor?: string
   publish?: boolean
+  waits?: boolean // it waits for the agents it starts (codeRead.ts spawnOn)
 }
 export type WorkerStatus = {
   name: string

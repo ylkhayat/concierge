@@ -1,4 +1,5 @@
 // --- aligning the machines: one protocol over the tailnet, between machines that are online -----------------------------
+import { bringAllForward } from '../codeRead.ts'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { serve } from '@hono/node-server'
@@ -637,6 +638,6 @@ export function startAlign() {
   // what is missing here is known from the start (the clones themselves wait 15s): before, a page opened in those
   // seconds took every repository for checked out on this machine
   markClones()
-  setTimeout(() => void ensureClones(), 15_000).unref()
-  every('config and clones', () => reloadConfig().then(ensureClones), 5 * 60_000)
+  setTimeout(() => void ensureClones().then(bringAllForward), 15_000).unref()
+  every('config and clones', () => reloadConfig().then(ensureClones).then(bringAllForward), 5 * 60_000)
 }

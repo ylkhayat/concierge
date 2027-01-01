@@ -14,6 +14,8 @@ import { FEATURES } from './features.ts'
 export type Feature = keyof typeof FEATURES
 
 /** The skill a feature uses: yours from Settings, else its default. */
+/** Whether a step of a plan reads the code, so it goes where the code is (features.ts). */
+export const readsCode = (f: Feature) => 'code' in FEATURES[f]
 export const skillFor = (f: Feature) => config.skills?.[f]?.trim() || FEATURES[f].skill
 
 /** Where a skill's file is: yours (~/.claude/skills, commands), else a plugin's (`plugin:name` or a bare name). */

@@ -1,6 +1,7 @@
 // A new project's one challenge (planChallenge.ts): which plans get it, and the whole way through the planner with a
 // stand-in CLI (no model is called): its first tickets, the challenge, what the planner is told and says it did.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,6 +13,7 @@ process.env.XDG_STATE_HOME = join(tmp, 'state')
 process.env.XDG_CONFIG_HOME = join(tmp, 'config')
 process.env.HOME = join(tmp, 'home')
 process.env.DECK_STANDBY = '0'
+process.env.DECK_CLONES = join(tmp, 'clones')
 process.env.STAND_IN = tmp
 for (const k of ['DECK_MACHINE', 'DECK_ROLE', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'LINEAR_API_KEY'])
   delete process.env[k]
@@ -37,6 +39,8 @@ if (isChallenge) {
 } else {
   const turns = JSON.parse(fs.readFileSync(dir + '/planner', 'utf8')), text = turns.shift() ?? 'Nothing more.'
   fs.writeFileSync(dir + '/planner', JSON.stringify(turns))
+  if (text === '!gone') { console.error('No conversation found with session ID: x'); process.exit(1) }
+  if (text === '!hang') return setInterval(() => {}, 1000)
   out({ type: 'result', is_error: false, result: text, total_cost_usd: 0.1 })
 }
 `,
@@ -46,7 +50,7 @@ process.env.PATH = `${join(tmp, 'bin')}:${process.env.PATH}`
 
 const { challengeDue, challengeNote, tookChange } = await import('./planChallenge.ts')
 const P = await import('./plans.ts')
-const { state, db, spentToday } = await import('./store.ts')
+const { config, state, db, spentToday } = await import('./store.ts')
 type Run = { kind: string; args: string[]; wait?: string }
 const runs = (kind: string): Run[] => {
   try {
@@ -255,6 +259,144 @@ test('one you ask for judges the plan as it stands; skipped, the one before it i
   assert.equal(runs('planner').length, 2)
   p.idea = {} as NonNullable<Plan['idea']>
   await assert.rejects(P.challengeNow(p.id), /Only a project/)
+})
+
+// a repository the plan is for, in Concierge's own clone, and the place its commits are made in
+const git = (dir: string, ...a: string[]) =>
+  execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }).trim()
+function code() {
+  const work = mkdtempSync(join(tmp, 'work-')),
+    hub = `${work}.git`,
+    clone = join(tmp, 'clones', work.split('/').pop()!)
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', hub])
+  execFileSync('git', ['init', '-q', '-b', 'main', work])
+  git(work, 'remote', 'add', 'origin', hub)
+  const commit = (text: string) => {
+    writeFileSync(join(work, 'seat.ts'), text)
+    git(work, 'add', '-A')
+    git(work, 'commit', '-qm', text)
+    git(work, 'push', '-q', 'origin', 'HEAD:main')
+    return git(work, 'rev-parse', 'HEAD')
+  }
+  const sha = commit('one')
+  execFileSync('git', ['clone', '-q', hub, clone], { stdio: 'ignore' })
+  config.repos = { 'acme/seats': clone }
+  return { commit, sha }
+}
+const ground = (sha: string) =>
+  ({
+    sha,
+    at: '2026-01-01T00:00:00Z',
+    findings: [{ id: 'f1', kind: 'changes', text: 'Seats have no state', files: ['seat.ts'] }],
+    directions: [
+      { id: 'd1', title: 'Short' },
+      { id: 'd2', title: 'Long' },
+    ],
+    chosen: 'd1',
+  }) as unknown as NonNullable<Plan['ground']>
+
+test('a plan whose code moved is brought up to date first, then challenged against the code as it is now', async () => {
+  const { commit, sha } = code()
+  says(conclusion('start'), 'Nothing needs to change.', 'On.')
+  const p = make()
+  p.nodes.push({ id: 't1', kind: 'ticket', title: 'Pause a seat' })
+  p.repo = 'acme/seats'
+  p.ground = ground(sha)
+  await P.keepDeps(p.id)
+  p.asks = [{ q: 'Who builds it?', options: ['Web'] }]
+  const now = commit('two')
+  await P.challengeNow(p.id)
+  await until('the update', () => p.challenge?.step === 'update')
+  await until('its end', () => p.challenge?.state === 'done')
+  assert.match(
+    runs('planner')[0].args.join('\n'),
+    /these files changed: seat\.ts[\s\S]*rests on changed since you wrote it/,
+  )
+  assert.match(runs('challenge')[0].args[1], new RegExp(`main as GitHub has it now \\(${now.slice(0, 9)}\\)`))
+  assert.deepEqual(p.challenge?.read, { repo: 'acme/seats', branch: 'main', sha: now, pulls: [] })
+  assert.equal(p.challenge?.step, undefined)
+  assert.equal(p.asks?.[0].q, 'Who builds it?') // still asked
+  assert.equal((await P.prdView(p.id)).stale, false)
+  // asked again with nothing moved: straight to the reviewers
+  p.asks = []
+  await P.challengeNow(p.id)
+  await until('the second', () => p.challenge?.told && !p.busy)
+  assert.equal(runs('challenge').length, 2)
+  assert.equal(runs('planner').length, 2)
+  config.repos = {}
+})
+
+test('the update keeps what you were asked when its session is gone, and its cost is in the day; skipped, it stops', async () => {
+  const { commit, sha } = code()
+  const plan = async () => {
+    const p = make()
+    p.nodes.push({ id: 't1', kind: 'ticket', title: 'Pause a seat' })
+    p.repo = 'acme/seats'
+    p.ground = ground(sha)
+    await P.keepDeps(p.id)
+    p.asks = [{ q: 'Who builds it?', options: ['Web'] }]
+    return p
+  }
+  says(conclusion('start'), '!gone', 'Nothing needs to change.')
+  const p = await plan()
+  p.sessionId = 'from-another-machine'
+  commit('two')
+  const spent = spentToday()
+  await P.challengeNow(p.id)
+  await until('its end', () => p.challenge?.state === 'done')
+  assert.equal(runs('planner').length, 2)
+  assert.equal(p.asks?.[0].q, 'Who builds it?')
+  assert.match(runs('challenge')[0].args[1], /Who builds it/)
+  assert.ok(!p.messages.some((m) => m.who === 'you')) // (Concierge's own words are not yours)
+  assert.ok(Math.abs(spentToday() - spent - p.costUsd) < 1e-9)
+  // skipped while the planner is at it: that turn ends, nobody reviews, and nothing failed
+  says(conclusion('start'), '!hang')
+  rmSync(join(tmp, 'runs'))
+  const q = await plan()
+  await P.challengeNow(q.id)
+  await until('the update', () => q.challenge?.step === 'update' && runs('planner').length === 1)
+  P.skipChallenge(q.id)
+  await until('its turn to end', () => !q.busy)
+  assert.equal(q.error, undefined)
+  assert.equal(q.challenge?.state, 'skipped')
+  assert.equal(runs('challenge').length, 0)
+  config.repos = {}
+})
+
+test('a turn that can not start leaves the plan free', async () => {
+  const { sha } = code()
+  const p = make()
+  p.repo = 'acme/seats'
+  p.ground = ground(sha)
+  p.skill = 'no-such-skill'
+  await assert.rejects(P.talk(p.id, 'Go on'))
+  assert.equal(p.busy, false)
+  assert.ok(P.planWorking(p.id) && p.error)
+  config.repos = {}
+})
+
+test('without the code it is not challenged, and says why; a turn that needs it says so and runs again with it', async () => {
+  const { sha } = code()
+  const there = config.repos
+  config.repos = { 'acme/seats': join(tmp, 'nowhere') }
+  says(conclusion('start'), '@op {"op":"code"}', 'It has no state today.')
+  const p = make()
+  p.nodes.push({ id: 't1', kind: 'ticket', title: 'Pause a seat' })
+  p.repo = 'acme/seats'
+  p.ground = ground(sha)
+  await P.challengeNow(p.id)
+  await until('its end', () => p.challenge?.state === 'failed')
+  assert.match(p.challenge!.error!, /acme\/seats isn't on this machine/)
+  assert.equal(runs('challenge').length, 0)
+  // what it knows is from Concierge; the code is asked for
+  const turn = P.talk(p.id, 'Does a seat have a state?')
+  await turn
+  config.repos = there
+  await until('the answer', () => p.messages.at(-1)?.text === 'It has no state today.')
+  const [first, second] = runs('planner').map((r) => r.args.join('\n'))
+  assert.match(first, /Its code is not in this turn[\s\S]*Seats have no state/)
+  assert.match(second, /The code of acme\/seats is in your working directory[\s\S]*Does a seat have a state/)
+  config.repos = {}
 })
 
 test('with no such skill installed, nothing is held and nothing is started', async () => {
